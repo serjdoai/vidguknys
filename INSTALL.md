@@ -1,73 +1,73 @@
-# Встановлення, якщо його веде Claude
+# Setup guided by Claude
 
-[English](INSTALL.en.md)
+### [Українська](INSTALL.uk.md) | [English](INSTALL.md)
 
-Ця інструкція для Claude Code, якого людина попросила поставити помічника за посиланням. Усе ставиться в одну папку. Права адміністратора потрібні лише для одного пункту, доступу до захищених програм: Windows один раз спитає дозвіл. Від нього можна відмовитися.
+These instructions are for a Claude Code that a person asked to install the assistant from a link. Everything goes into one folder. Administrator rights are needed for one thing only, access to protected programs: Windows asks for permission once. The person can say no.
 
-## 0. Чи можеш ти це поставити
+## 0. Can you install it at all
 
-Потрібен Claude Code на самому комп'ютері людини з Windows: термінал або вкладка Code у програмі Claude, папка Local. Якщо ти звичайний чат, Cowork чи хмарна сесія, програм на її комп'ютер ти не поставиш. Не вдавай, що ставиш. Скажи людині відкрити програму Claude, вкладку Code, і надіслати там: «Постав мені цього помічника» та посилання на цей репозиторій.
+You need to be Claude Code on the person's own Windows computer: a terminal, or the Code tab of the Claude app with a Local session. If you are the ordinary chat, Cowork or a cloud session, you can't put programs on their computer. Don't pretend to. Tell the person to open the Claude app, go to the Code tab and send "Install this assistant for me" with the link to this repository.
 
-Говори з людиною просто. Слова «термінал», «реєстр», «команда» їй не потрібні, і нікуди не відправляй її щось набирати: усе, що можеш зробити сам, роби сам. Вона лише відповідає на запитання, натискає «Так» у вікні Windows і входить у свій акаунт.
+Speak plainly. The person doesn't need words like "terminal", "registry" or "command", and don't send them off to type anything: whatever you can do yourself, do it. All they do is answer questions, press "Yes" in the Windows prompt and sign in to their account.
 
-## 1. Спочатку розкажи людині й отримай згоду
+## 1. First tell the person, and get their consent
 
-Коротко перелічи, це важливо:
+List this briefly; it matters:
 
-- програма весь час слухає мікрофон. Звук розпізнається на комп'ютері, нікуди не надсилається й не записується, доки людина сама цього не ввімкне;
-- коли прохання складніше за готову команду, у Claude за підпискою людини йдуть текст прохання і знімок активного вікна;
-- вона рухає мишею і друкує. Перед надсиланням, видаленням і купівлею питає вголос;
-- вона сама править свій код через Claude, коли їй скаржаться. Правила «спитай дозвіл» міняти не може. Вимикається рядком `SELF_REPAIR = False` у `settings.py`;
-- місто для погоди вона дізнається у Windows, якщо місцеположення дозволене, інакше за адресою в інтернеті; на диск пише, лише якщо людина сама поправить;
-- ліміт підписки витрачають складні прохання, самолагодження й творчі завдання. Сон, розпізнавання мовлення й прості команди не витрачають.
+- the program listens to the microphone all the time. Sound is recognised on the computer, sent nowhere, and not saved unless the person turns that on;
+- when a request is more than a built-in command, Claude receives the text of the request and a picture of the active window, on the person's subscription;
+- it moves the mouse and types. Before sending, deleting or buying anything it asks out loud;
+- it repairs its own code through Claude when someone complains to it. It can't change the "ask permission" rules. To turn this off, set `SELF_REPAIR = False` in `settings.py`;
+- it takes the city for the weather from Windows if location is allowed, otherwise from the internet address; it saves the city only if the person corrects it;
+- complex requests, self-repair and creative tasks use the subscription limit. Sleep, speech recognition and simple commands don't.
 
-Це бета, її автор підписом видавця ще не підписує: Windows може про це попередити.
+This is a beta and it isn't signed by a publisher yet, so Windows may warn about it.
 
-## 2. Спитай
+## 2. Ask
 
-Рівно чотири запитання, ті самі, що у вікні встановлення. Питай мовою людини.
+Exactly four questions, the same ones as in the setup window. Ask in the person's language.
 
-1. Якою мовою їй зручно говорити й читати: `uk en pt es fr de it pl ru`. І якими ще мовами вона говорить: решту програма розглядати не буде й не сплутає. Будь-яка мова, крім російської та англійської, це ще 1,2 ГБ. Не відповіла: українська.
-2. Чи запускати разом із Windows. Зазвичай так.
-3. Чи дозволити відкривати захищені програми (антивіруси, встановлювачі). Зазвичай ні: без цього Windows щоразу сама спитає дозвіл. Скажи чесно: вірус, який уже є на комп'ютері, міг би цим доступом скористатися. Якщо людині це потрібно, поясни просто: згода одна на всі такі програми, помічник відкриватиме їх на прохання, натискатиме в них кнопки й закриватиме, більше про це не питаючи; перед видаленням, надсиланням, купівлею й небезпечними діями все одно спитає; командних рядків і реєстру не торкається. Windows один раз спитає дозвіл, «Так» там натискають лише рукою, тож попередь людину. Права отримує окремий маленький помічник (`admin/helper.cs`), а не сама програма. Вимкнути й знову ввімкнути можна голосом: «вимкни доступ адміністратора».
-4. Чи допомагати автору. Зазвичай ні. Якщо так, помічник уві сні сам надсилає автору лише слова: що було не так і що допомогло. Імен, листування, коду, звуку й знімків там немає. Вимкнути можна голосом: «не ділися з автором».
+1. Which language they prefer to speak and read: `uk en pt es fr de it pl ru`. And which others they speak: the program ignores the rest, so it won't mix them up. Any language other than Russian and English adds 1.2 GB. No answer means Ukrainian.
+2. Whether to start with Windows. Usually yes.
+3. Whether to allow protected programs (antivirus, installers). Usually no: without it Windows itself asks for permission each time. Be honest: a virus already on the computer could make use of this access. If the person needs it, explain it simply: one consent covers all such programs; the assistant opens them on request, presses buttons in them and closes them without asking about it again; it still asks before deleting, sending, buying and other dangerous actions; it never touches command lines or the registry. Windows asks for permission once, and only a hand can press "Yes" there, so warn the person. The rights go to a small separate helper (`admin/helper.cs`), not to the program itself. It can be turned off and on by voice: "turn off administrator access".
+4. Whether to help the author. Usually no. If yes, while asleep the assistant sends the author only words: what went wrong and what helped. No names, messages, code, sound or pictures. It can be turned off by voice: "don't share with the author".
 
-Про оновлення не питай: приходить лише сповіщення, і людина вирішує сама. Імені, міста й іншого особистого не питай: програмі це не потрібно.
+Don't ask about updates: the person only gets a notification and decides. Don't ask for a name, city or anything personal: the program doesn't need it.
 
-## 3. Постав
+## 3. Install
 
-Потрібні Windows 10 або 11 (64 біти), 6 ГБ на диску для російської та англійської, 8 ГБ для решти мов, краще 16 ГБ пам'яті. Якщо команди `claude` на комп'ютері немає, встановлення поставить Claude Code саме; якщо є, не чіпатиме.
+Needed: Windows 10 or 11 (64-bit), 6 GB of disk for Russian and English, 8 GB for the other languages, preferably 16 GB of memory. If the `claude` command isn't on the computer, setup installs Claude Code itself; if it's there, setup leaves it alone.
 
-Поклади папку туди, де людина її випадково не видалить, наприклад `%USERPROFILE%\Vidguknys`. Клонуй репозиторій або розпакуй його архів повністю, потім із цієї папки:
-
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Lang uk -Langs "uk,ru,en"
-```
-
-Додавай лише те, що людина вибрала: `-NoAutostart` - не запускати разом із Windows, `-Admin` - з доступом до захищених програм (наприкінці з'явиться запитання Windows), `-Share` - допомагати автору. `-Langs` - усі мови людини через кому. Ще є `-Languages`: завантажити все для дев'яти мов.
-
-Працює і з термінала, і з програми Claude (вкладка Code): встановлення саме помічає програму й виходить з її особистої копії реєстру. Завантаження займає 5-30 хвилин, тому запускай у фоні. Запитань команда не ставить. Урвалася: запусти ще раз, продовжить із того самого місця.
-
-Усе, що пише встановлення, вибраною мовою. Успіх: код виходу 0 і рядок «ВСТАНОВЛЕНО» («INSTALLED», «УСТАНОВЛЕНО»...). Код 1: зупинилася, причина в останньому рядку, подробиці в `check.txt`. Часте:
-
-- повна тиша в мікрофоні: Windows не пускає до мікрофона. Параметри, Конфіденційність, Мікрофон, дозволити класичним програмам;
-- «ВСТАНОВЛЕНО. Залишився один крок»: у команді `claude` не виконано вхід. Він у неї свій, окремий від програми Claude, навіть якщо людина говорить із тобою саме там. Запусти `claude auth login` (або `& "$env:USERPROFILE\.local\bin\claude.exe" auth login`), відкриється браузер, і людина ввійде сама. Пароля не питай і не вводь;
-- не видно запитання Windows про дозвіл: воно може чекати значком щита на панелі завдань. Попроси людину натиснути на нього, а потім «Так».
-
-## 4. Запусти
+Put the folder where the person won't delete it by accident, for example `%USERPROFILE%\Vidguknys`. Clone the repository or unpack its whole archive, then run this from that folder:
 
 ```
-explorer.exe "повний\шлях\до\2-start.bat"
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Lang en -Langs "en,uk"
 ```
 
-Саме через `explorer.exe` і з повним шляхом: інакше помічник, запущений із програми Claude, закриється разом із нею. Так само запускай `3-uninstall.bat`.
+Add only what the person chose: `-NoAutostart` - don't start with Windows, `-Admin` - access to protected programs (Windows asks a question at the end), `-Share` - help the author. `-Langs` lists all of the person's languages, separated by commas. `-Languages` downloads everything for all nine.
 
-За 10-20 секунд знизу посередині з'явиться куля. Попроси людину сказати «Клод, привіт», потім «яка погода». Чи працює, видно наприкінці `log.txt`.
+This works both from a terminal and from the Claude app (the Code tab): setup notices the app and gets out of its private copy of the registry by itself. The download takes 5-30 minutes, so run it in the background. The command asks nothing. If it's cut off, run it again and it continues from the same place.
 
-## Оновити, допомогти автору й видалити
+Everything it prints is in the chosen language. Success: exit code 0 and a line starting with "INSTALLED" ("ВСТАНОВЛЕНО", "УСТАНОВЛЕНО"...). Exit code 1: it stopped; the reason is in the last line and the details are in `check.txt`. Common cases:
 
-Оновлення: сповіщення Windows про нову версію (натиснути на нього), «оновись» голосом або пункт «Оновити» в меню значка біля годинника. Те, чого помічник навчився тут, зберігається. Можна й розпакувати нову версію поверх старої та знову запустити `1-install.bat`.
+- complete silence from the microphone: Windows is blocking it. Settings, Privacy, Microphone, allow desktop apps;
+- "INSTALLED. One step left": the `claude` command isn't signed in. It has its own sign-in, separate from the Claude app, even when the person is talking to you in that app. Run `claude auth login` (or `& "$env:USERPROFILE\.local\bin\claude.exe" auth login`), a browser opens and the person signs in. Don't ask for the password or type it;
+- Windows' permission question doesn't show: it may be waiting as a shield icon on the taskbar. Ask the person to click it and press "Yes".
 
-Допомога автору: лише якщо людина погодилася, далі сама, уві сні. Вимкнути: «не ділися з автором».
+## 4. Start
 
-Видалення: `3-uninstall.bat`, потім видалити папку.
+```
+explorer.exe "full\path\to\2-start.bat"
+```
+
+Use `explorer.exe` and a full path: started any other way from the Claude app, the assistant would close together with it. The same goes for `3-uninstall.bat`.
+
+In 10-20 seconds an orb appears at the bottom centre. Ask the person to say "Claude, hello", then "what's the weather". The end of `log.txt` shows whether it works.
+
+## Update, help the author, uninstall
+
+Update: the Windows notification about a new version (click it), "update yourself" by voice, or "Update" in the menu of the icon by the clock. What the assistant learned here is kept. You can also unpack a new version over the old one and run `1-install.bat` again.
+
+Helping the author: only if the person agreed; after that it happens by itself, during sleep. To turn it off: "don't share with the author".
+
+Uninstall: run `3-uninstall.bat`, then delete the folder.

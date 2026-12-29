@@ -24,7 +24,7 @@ def vocabulary():
     if not _own:
         w = set(PLAIN.split())
         for f in sorted(os.listdir(S.HERE)):
-            if f.endswith(".py") and f not in ("proofs.py", "phrases.py") or f in ("README.md", "INSTALL.md", "skills.md", "labels.txt"): w |= set(re.findall(r"[^\W\d_]+", repair.read(repair.P(f)).lower()))
+            if f.endswith(".py") and f not in ("proofs.py", "phrases.py") or f in ("README.uk.md", "INSTALL.uk.md", "skills.md", "labels.txt"): w |= set(re.findall(r"[^\W\d_]+", repair.read(repair.P(f)).lower()))
         _own.append({x[:5] for x in w - NAMES})
     return _own[0]
 def doubt(t):

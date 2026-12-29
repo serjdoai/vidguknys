@@ -1,94 +1,94 @@
-# Відгукнись
+# Vidguknys
 
-[English](README.en.md)
+### [Українська](README.uk.md) | [English](README.md)
 
-**Бета.** Голосовий помічник для Windows. Кажеш звичайними словами, а він сам відкриває, натискає, друкує, гортає, вмикає музику й пише повідомлення. Чує він прямо на комп'ютері, а думає за нього Claude за твоєю підпискою.
+**Beta.** A voice assistant for Windows. You say what you want in plain words, and it opens, clicks, types, scrolls, plays music and writes messages for you. It hears you right on your computer; the thinking is done by Claude on your own subscription. The name is Ukrainian for "answer me".
 
-## Встановити
+## Install
 
-Потрібні Windows 10 або 11 (64 біти), 8 ГБ вільного місця, мікрофон і платна підписка Claude. Пам'яті краще 16 ГБ, на 8 працює повільніше, на 4 українську не розумітиме.
+You need Windows 10 or 11 (64-bit), 8 GB of free disk space, a microphone and your own paid Claude subscription. 16 GB of memory is better; 8 works, but slower; with 4 it understands only Russian and English.
 
-### Через Claude, найпростіше
+### Through Claude, the easiest way
 
-1. Відкрий програму Claude на комп'ютері й натисни Code.
-2. Скопіюй це й надішли:
+1. Open the Claude app on your computer and click Code.
+2. Copy this and send it:
 
    ```
-   Постав мені цього помічника: ПОСИЛАННЯ НА ЦЮ СТОРІНКУ
+   Install this assistant for me: LINK TO THIS PAGE
    ```
 
-3. Claude розповість, що саме поставить, спитає про мови та кілька налаштувань і зробить решту сам. Якщо наприкінці відкриється сторінка входу, увійди ще раз: помічнику потрібен свій вхід.
+3. Claude tells you what it will install, asks about your languages and a few settings, and does the rest. If a sign-in page opens at the end, sign in once more: the assistant needs its own sign-in.
 
-Потрібен саме Code: у звичайному чаті Claude не може ставити програми. Для самого Claude є окрема [інструкція](INSTALL.md).
+It has to be Code: in the ordinary chat Claude can't install programs. There are separate [instructions](INSTALL.md) for Claude itself.
 
-### Без чату, через вікно
+### Without a chat, in a window
 
-1. Завантаж архів: кнопка Code, потім Download ZIP.
-2. Розпакуй його: права кнопка миші, «Видобути все». Запускати прямо з архіву не можна.
-3. У новій папці двічі натисни `1-install.bat`. Відкриється вікно: вибери мови, перевір налаштування й натисни «Встановити».
-4. Зачекай 5-30 хвилин, залежно від інтернету. Урвалося: натисни «Спробувати ще раз», воно продовжить із того самого місця.
-5. Наприкінці вікно попросить увійти в Claude й запропонує запустити помічника.
+1. Download the archive: the Code button, then Download ZIP.
+2. Unpack it: right-click, "Extract all". It won't run from inside the archive.
+3. In the new folder, double-click `1-install.bat`. A window opens: pick your languages, check the settings and press "Install".
+4. Wait 5-30 minutes, depending on your internet. If it gets cut off, press "Try again" and it picks up where it stopped.
+5. At the end the window asks you to sign in to Claude and offers to start the assistant.
 
-Windows може сказати, що програма з інтернету й автора вона не знає. Це правда: підпису видавця в програми поки немає.
+Windows may warn you that the program came from the internet and the publisher is unknown. That's true: it isn't signed yet.
 
-## Користуватися
+## Use
 
-Поклич: «Клод, привіт». Далі кажи, що треба. Перебивати можна будь-коли: «стоп», «ні, не те».
+Call it: "Claude, hello". Then say what you need. You can interrupt at any moment: "stop", "no, not that".
 
-- **Без Claude й без витрат ліміту:** музика, гучність, вікна, вкладки, гортання, погода, час.
-- **Решту робить Claude:** він бачить активне вікно й працює в будь-якій програмі та на будь-якому сайті.
-- **Мови:** українська, російська, англійська, іспанська, французька, німецька, італійська, польська, португальська. Відповідає тією, якою до нього говорять.
-- **Не знаєш, що сказати?** «Допоможи» або «що ти вмієш». Не розчув: «повтори».
+- **Without Claude, using none of your limit:** music, volume, windows, tabs, scrolling, weather, time.
+- **Everything else goes to Claude:** it sees the active window and works in any program and on any website.
+- **Languages:** Ukrainian, Russian, English, Spanish, French, German, Italian, Polish, Portuguese. It answers in the one you speak.
+- **Not sure what to say?** "Help" or "what can you do". Missed something? "Say that again".
 
-Засинає через 70 секунд тиші або на слово «спи». Вимкнути зовсім: «вимкнись повністю», або права кнопка на значку біля годинника. Кулю можна перетягнути мишкою.
+It falls asleep after 70 seconds of silence or when you say "sleep". To quit completely, say "quit yourself", or right-click the icon by the clock. You can drag the orb with the mouse.
 
-Що показує куля: повіка опущена - спить, хвиляста лінія навколо - слухає, три точки - думає, дуга біжить - робить, хвилі - говорить, біла картка з малиновою обводкою і знаком питання - чекає на твоє «так» або «ні», розірване кільце - помилка.
+What the orb shows: eyelid down, asleep; a wavy line around it, listening; three dots, thinking; a running arc, working; waves, speaking; a white card with a crimson outline and a question mark, waiting for your "yes" or "no"; a broken ring, an error.
 
-## Чого він не зробить без дозволу
+## What it won't do without permission
 
-Перед надсиланням, видаленням, купівлею, вимкненням комп'ютера й небезпечними командами він питає вголос і чекає на «так». Якщо поруч грає відео, самого «так» замало: треба назвати й дію, наприклад «так, надсилай». Ці правила він сам змінити не може.
+Before sending, deleting, buying, shutting the computer down or running dangerous commands, it asks out loud and waits for a "yes". If a video is playing nearby, a bare "yes" isn't enough: name the action too, for example "yes, send it". It can't change these rules itself.
 
-## Що він знає і куди це йде
+## What it knows and where that goes
 
-- Мікрофон увімкнений постійно. Звук розпізнається на комп'ютері й нікуди не надсилається. На диск він пишеться, лише якщо ти сам увімкнеш це в налаштуваннях.
-- У Claude йдуть текст прохання і знімок активного вікна, а під час самолагодження ще журнал розмови. Уві сні не йде нічого.
-- Усе, чого він навчився, і журнал розмов лежать у папці програми. Можеш подивитися й видалити.
-- Для погоди місце бере у Windows, якщо ти дозволив, інакше визначає місто за адресою в інтернеті.
-- Допомога автору вимкнена, доки ти сам не погодишся. Тоді вночі йдуть лише слова про те, що було не так і що допомогло.
-- Голосів він не розрізняє: відгукнеться кожному, хто покличе.
+- The microphone is always on. Sound is recognised on your computer and sent nowhere. It is saved to disk only if you turn that on in the settings.
+- Claude gets the text of your request and a picture of the active window, plus the conversation log during self-repair. While it sleeps, nothing is sent.
+- Everything it has learned and the conversation log stay in the program folder. You can look at it and delete it.
+- For the weather it takes your location from Windows if you allow it, otherwise it guesses the city from your internet address.
+- Helping the author is off until you agree. Then, at night, it sends only words about what went wrong and what helped.
+- It can't tell voices apart: it answers anyone who calls it.
 
-Захищені програми (антивіруси, встановлювачі) відкриває окремий маленький помічник із правами адміністратора. Спершу він вимкнений. Увімкнути можна під час встановлення або голосом: «увімкни доступ адміністратора». Командних рядків і реєстру він не торкається.
+Protected programs (antivirus, installers) are opened by a small separate helper with administrator rights. It is off at first. You can turn it on during setup or by voice: "turn on administrator access". It never touches command lines or the registry.
 
-## Він учиться в тебе
+## It learns from you
 
-Скажи «це помилка» або «так більше не роби». Він запише це й після розмови сам полагодить свій код: на копії, з перевіркою. Стало гірше: повернеться попередня версія. Не хочеш, щоб він правив себе: попроси свій Claude у Code вимкнути самолагодження.
+Say "that's a mistake" or "don't do that again". It writes this down and after the conversation repairs its own code: on a copy, with a check. If things get worse, the previous version comes back. Don't want it to change itself? Ask your Claude in Code to turn self-repair off.
 
-## Чесно про бету
+## Honestly about the beta
 
-Перевірено на чистій Windows 11: встановлення, обрив інтернету, мало місця, папка з українською назвою, оновлення зі старої версії, повне видалення.
+Checked on a clean Windows 11: installing, losing the internet halfway, low disk space, a folder with a Ukrainian name, updating from an older version, complete removal.
 
-Слух перевірено на штучних голосах і на живих записах однієї людини.
+Hearing was checked on synthetic voices and on real recordings of one person.
 
-Ще не перевірено:
+Not checked yet:
 
-- живі голоси багатьох людей, особливо дітей і людей з вадами мовлення;
-- решта шість мов живим голосом;
-- Windows 10 і комп'ютери на ARM;
-- робота поверх ігор на весь екран;
-- телевізор у кімнаті: якщо звук іде не з цього комп'ютера, програма його від тебе не відрізнить.
+- real voices of many people, especially children and people with speech difficulties;
+- the other six languages with a real voice;
+- Windows 10 and ARM computers;
+- working on top of full-screen games;
+- a TV in the room: if the sound doesn't come from this computer, the program can't tell it from you.
 
-Перед важливим надсиланням читай картку: на ній завжди видно, кому й що саме піде.
+Before anything important goes out, read the card: it always shows exactly what will be sent and to whom.
 
-## Щось не так?
+## Something wrong?
 
-Відкрий [Issues](../../issues), кнопка New issue, і напиши три речі:
+Open [Issues](../../issues), press New issue and write three things:
 
-1. Що ти сказав.
-2. Чого чекав.
-3. Що вийшло.
+1. What you said.
+2. What you expected.
+3. What happened.
 
-Можна додати останні рядки файлу `log.txt` із папки програми. Перед тим прибери з них імена й листування.
+You can add the last lines of `log.txt` from the program folder. Remove names and private messages first.
 
-## Видалити
+## Uninstall
 
-Запусти `3-uninstall.bat`: він прибере автозапуск, ярлик і помічника адміністратора. Потім видали папку.
+Run `3-uninstall.bat`: it removes autostart, the shortcut and the administrator helper. Then delete the folder.
