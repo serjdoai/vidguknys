@@ -1,0 +1,5 @@
+set "UV_CACHE_DIR=%~dp0cache"
+set "UV_PYTHON_INSTALL_DIR=%~dp0python"
+set "UV_TOOL_DIR=%~dp0tools"
+set "HF_HOME=%~dp0models\hf"
+set "PYTHONUTF8=1"

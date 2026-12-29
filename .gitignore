@@ -1,0 +1,32 @@
+# личное и всё, что появляется при работе: в репозиторий не попадает
+me.json
+me.json.bak
+me.json.new
+personal.md
+log.txt
+crash.txt
+check.txt
+install-log.txt
+install-errors.txt
+autostart.txt
+wake.txt
+window.json
+places.json
+lessons.md
+lessons.md.bak
+taste.md
+fixes.md
+changes.md
+backup/
+base/
+cases/
+heard/
+works/
+# большое, ставится само
+models/
+venv/
+uv/
+python/
+tools/
+cache/
+__pycache__/

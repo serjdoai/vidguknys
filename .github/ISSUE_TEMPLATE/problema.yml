@@ -1,0 +1,34 @@
+name: Щось не так / Something is wrong
+description: Три короткі відповіді, і вже можна шукати причину. Three short answers are enough to start looking.
+body:
+  - type: textarea
+    id: said
+    attributes:
+      label: Що ти сказав? / What did you say?
+      placeholder: "Клод, привіт. Відкрий ютуб"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Чого чекав? / What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: Що вийшло? / What happened?
+      description: Якщо помилка під час встановлення, встав останні рядки з вікна. If it failed during setup, paste the last lines from the window.
+    validations:
+      required: true
+  - type: dropdown
+    id: lang
+    attributes:
+      label: Якою мовою говорив? / Which language did you speak?
+      options: [Українська, English, Русский, Español, Français, Deutsch, Italiano, Polski, Português]
+  - type: textarea
+    id: log
+    attributes:
+      label: Останні рядки log.txt (не обов'язково) / Last lines of log.txt (optional)
+      description: Файл лежить у папці програми. Прибери імена й листування, це бачать усі. The file is in the program folder. Remove names and messages, everyone can see this.
+      render: text
