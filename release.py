@@ -58,7 +58,7 @@ def main():
     if why: sys.exit("ВЫПУСКА НЕТ, проверка не прошла: " + why)
     extra = [os.path.relpath(os.path.join(r, f), root).replace(os.sep, "/") for r, _, fs in os.walk(root) for f in fs]; extra = [f for f in extra if f not in FILES and f != "release.json"]
     if extra: sys.exit("ВЫПУСКА НЕТ, лишние файлы: " + ", ".join(extra))
-    if os.path.isdir(repair.P("receiver")): shutil.copytree(root, os.path.join(a.out, "repo")); shutil.copytree(repair.P("receiver"), os.path.join(a.out, "repo", "receiver")); shutil.copytree(repair.P(".github"), os.path.join(a.out, "repo", ".github"))      # то, что ложится в репозиторий: программа и приёмник улучшений
+    if os.path.isdir(repair.P("receiver")): shutil.copytree(root, os.path.join(a.out, "repo")); shutil.copytree(repair.P("receiver"), os.path.join(a.out, "repo", "receiver")); shutil.copytree(repair.P(".github"), os.path.join(a.out, "repo", ".github")); repair.write(os.path.join(a.out, "repo", ".gitattributes"), "* -text\n")      # то, что ложится в репозиторий (.gitattributes: скачанное через git совпадает с архивом байт в байт, иначе обновление примет все файлы за изменённые): программа и приёмник улучшений
     z = os.path.join(a.out, f"vidguknys-{a.version}.zip")
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as h:
         for f in FILES + ["release.json"]: h.write(os.path.join(root, *f.split("/")), "vidguknys/" + f)
