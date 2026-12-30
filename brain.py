@@ -208,7 +208,7 @@ class Brain(Consent):
         elif a == "scroll":
             m = re.fullmatch(r"(up|down)\s+(\d+)", t.strip()); d = -1 if "up" in t else 1
             if "post" in t:
-                if not self.pc.post(d): raise RuntimeError("границы постов здесь не вижу. Посмотри screenshot и прокрути scroll «down N», N - сколько точек картинки, чтобы следующий пост встал целиком")
+                if not self.pc.post(d): raise RuntimeError(f"соседнего поста не нашёл: лента кончилась или границы постов здесь не видны. Посмотри screenshot, если пост есть - только прокрутка scroll «{'up' if d < 0 else 'down'} N», без клавиш и кликов")
             elif m:
                 k, ox, oy = getattr(self, "view", (1.0, 0, 0)); l, u, r, b = self.pc.rect(); self.pc.corner = (0, 0)
                 self.pc.roll(d * int(m[2]) * k, *((ox + round(s["x"] * k), oy + round(s["y"] * k)) if "x" in s and "y" in s else ((l + r) // 2, (u + b) // 2)))
@@ -465,7 +465,8 @@ class Brain(Consent):
         """Ошибка в самом коде, а не «не нашёл кнопку»: записать место, починка возьмёт её без жалобы Хозяина."""
         if isinstance(e, (RuntimeError, OSError, KeyError)) or not e.__traceback__: return
         import os, traceback
-        w = [f"{os.path.basename(f.filename)}:{f.lineno}" for f in traceback.extract_tb(e.__traceback__)][-3:]; line = f"Сбой в коде {type(e).__name__}: {str(e)[:120]} ({' -> '.join(w)})"
+        w = [f"{os.path.basename(f.filename)}:{f.lineno}" for f in traceback.extract_tb(e.__traceback__)]; what = " ".join(str(e).split())[:120]
+        line = f"Сбой в коде {type(e).__name__}: {what} ({' -> '.join(w)})"
         print("    " + line, flush=True)
         if line not in self.recorded:
             self.recorded.add(line); import lessons; lessons.bug(line, [], by="сам")

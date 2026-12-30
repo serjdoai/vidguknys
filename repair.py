@@ -273,15 +273,77 @@ FORBID = """ЧЕГО ПРОГРАММА НЕ ПРОПУСТИТ (проверя�
 subprocess, os.system, os.remove и подобное, shutil, socket, urllib, requests, адреса сайтов, eval, exec, compile, имена с двойным подчёркиванием, importlib, getattr(x, переменная), globals, vars, setattr, delattr, sys.modules, powershell, cmd, open(...), CDLL, enter в кавычках, consent, answer, asks, direct, touch, phrases, password, пароль, .raw, gate, .typed =, forget(, looked_up, erased(, wrote(, .confirm, .wire(, .permit, .word, .proof, .drafts, .goal, .taken, .guard, .allow, .line;
 keybd_event, mouse_event, SendInput, PostMessage, SetCursorPos, методы _click, _keys, _type, _may, _send, _put; admin.что угодно, кроме wake и installed.
 Нельзя менять строки, где это уже есть, заводить классы и методы с именами: """
+def changed_lines(old, new):
+    """Номера в нынешнем файле. Сдвиг целой функции из-за вставки выше не меняет её."""
+    def names(src):
+        if not src.strip(): raise ValueError
+        funcs, owner = {}, {}
+        def visit(node, path):
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                path += (node.name,)
+                if not isinstance(node, ast.ClassDef):
+                    first = min([node.lineno] + [d.lineno for d in node.decorator_list])
+                    funcs.setdefault(path, []).append(ast.dump(node))
+                    for i in range(first, node.end_lineno + 1): owner[i] = path
+            for child in ast.iter_child_nodes(node): visit(child, path)
+        visit(ast.parse(src), ())
+        return funcs, owner
+    before, _ = names(old); after, owner = names(new)
+    changed = {key for key in after if after[key] != before.get(key)}
+    hit = {i for i, key in owner.items() if key in changed}
+    lines = new.splitlines()
+    for tag, _, _, start, end in difflib.SequenceMatcher(None, old.splitlines(), lines, autojunk=False).get_opcodes():
+        if tag != "equal": hit.update(i for i in range(start + 1, end + 1) if i not in owner)
+    return len(lines), hit
+
+def failures(log):
+    # Первый случай печатается дважды: второй раз в lessons.bug при записи жалобы.
+    return [l.strip() for l in re.findall(r"(?m)^[ \t]*(?:\d\d:\d\d:\d\d )?Сбой в коде\b(.*)$", log)]
+
+def failure_id(error):
+    """Текст и место падения без пути к нему. В записи отката храним только отпечаток."""
+    what, _, path = error.rpartition("(")
+    return hashlib.sha256((what.strip() + " (" + path.split("->")[-1].strip()).encode()).hexdigest()
+
+def culprit(d, errors, before):
+    """Достаточно одного изменённого вызова в пути. Не смогли проверить — возвращаем прежнее."""
+    try:
+        changed = {f: changed_lines(read(os.path.join(d["from"], f)), read(P(f))) for f in d["files"]}
+        known = set(d.get("before", ())) | {failure_id(l) for l in before}; seen = {}
+        for error in errors:
+            m = re.fullmatch(r"(.*)\(([^()]*)\)", error)
+            if not m: return error
+            for part in m[2].split("->"):
+                frame = re.fullmatch(r"([\w.-]+\.py):([1-9]\d*)", part.strip())
+                if not frame: return error
+                f, n = frame[1], int(frame[2])
+                if f in changed:
+                    size, hit = changed[f]
+                    if n > size or n in hit: return error
+            key = failure_id(error); seen[key] = seen.get(key, 0) + 1
+            if seen[key] >= 3 and key not in known: return error
+    except Exception: return errors[0]
+    return None
+
 def broken(log):
-    """После прошлой починки код стал сбоить: вернуть старую версию, а починенное открыть заново."""
+    """Вернуть прежнюю версию и снова открыть жалобу, если сбой связан с починкой."""
     d = pending()
     if not d.get("files") or d.get("judged"): return False
-    log = log[max(log.rfind("перезапуск после починки"), log.rfind("включил починку на лету"), 0):]; where = re.findall(r"Сбой в коде .*?\((.*?)\)", log)
-    if not any(f in w for w in where for f in d["files"]):
-        if "Claude:" in log or "выполнил сам" in log: d["judged"] = True; write(NEW, json.dumps(d))      # поработала разговор без сбоев
+    at = max(log.rfind("перезапуск после починки"), log.rfind("включил починку на лету"), 0)
+    before, log = log[:at], log[at:]
+    if "update" in d or d.get("half"):                         # обновления проверяются по файлам, как прежде
+        where = re.findall(r"Сбой в коде .*?\((.*?)\)", log)
+        why = next((w for w in where if any(f in w for f in d["files"])), None)
+    elif re.search(r"(?im)^[ \t]*(?:\d\d:\d\d:\d\d )?(?:сторож: )?(?:(?:программа |новая версия )?(?:упала|зависла|не запустилась|завершилась аварийно)|запуск не удался|слух не восстановился)", log):
+        why = "авария"
+    elif errors := failures(log):
+        why = culprit(d, errors, failures(before))
+        if why is None: return False                           # Brain.crashed уже записал обычную жалобу
+    else: why = None
+    if why is None:
+        if "Claude:" in log or "выполнил сам" in log: d["judged"] = True; write(NEW, json.dumps(d))
         return False
-    stamp = d.get("stamp", "?"); back("после неё появились сбои в коде"); write(FIX, read(FIX).replace(f"[готово {stamp}]", f"[попытка {now()}: починка дала сбой {where[0][:80]}]")); print("починка: вернул прежнюю версию, новая сбоила", flush=True); return True
+    stamp = d.get("stamp", "?"); back("после неё появились сбои в коде"); write(FIX, read(FIX).replace(f"[готово {stamp}]", f"[попытка {now()}: починка дала сбой {why[:80]}]")); print("починка: вернул прежнюю версию, новая сбоила", flush=True); return True
 def ask_claude(exe, model, text, work, talk=None, budget=None):
     """(ответ или None, номер разговора). talk - продолжить этот же разговор: доработка не читает всё заново."""
     if budget is not None and not budget[0]: return None, talk or ""
@@ -389,8 +451,8 @@ def repair(log, limits, talk=False):
             if lines[i] in fresh: fresh[fresh.index(lines[i])] = lines[i] + mark
         write(FIX, "\n".join(fresh) + "\n")
     if not good: print(time.strftime("%H:%M:%S"), f"починка: без изменений, {time.time()-t0:.0f} c", flush=True); return undone
-    return place(good, stale, work, stamp, did, proof, t0) or undone
-def place(good, stale, work, stamp, did, proof, t0):
+    return place(good, stale, work, stamp, did, proof, t0, log) or undone
+def place(good, stale, work, stamp, did, proof, t0, log=''):
     """Поставить починенное и проверить ещё раз уже на месте. Не прошло, зависло или сорвалось на полпути - прежние файлы возвращаются."""
     keep = P("backup", time.strftime("%Y%m%d-%H%M%S")); os.makedirs(keep, exist_ok=True); old = pending(); files = list(good); moved = []
     for f in good: shutil.copy(P(f), keep)
@@ -403,7 +465,9 @@ def place(good, stale, work, stamp, did, proof, t0):
         write(NEW, json.dumps({"from": keep, "files": files, "trial": True, "stamp": stamp}))
         for f in stale: shutil.move(P("cases", f), os.path.join(keep, "case-" + f)); moved.append(f)
         for f in good: shutil.copy(os.path.join(work, f), P(f))
-        write(NEW, json.dumps({"from": keep, "files": files, "trial": True, "stamp": stamp, "cases": moved}))
+        note = {"from": keep, "files": files, "trial": True, "stamp": stamp, "cases": moved}
+        if errors := failures(log): note["before"] = sorted({failure_id(l) for l in errors})      # после сна журнал начнётся заново
+        write(NEW, json.dumps(note))
         why = selftest(S.HERE)                                                   # уже на месте: таблица согласия и все проверки ещё раз
     except Exception as e: why = f"{type(e).__name__}: {e}"
     if why:

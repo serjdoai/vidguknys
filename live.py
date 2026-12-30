@@ -1,5 +1,5 @@
 """Починка прямо в разговоре. Хозяин пожаловался - Claude в фоне чинит код, новая версия включается на ходу, без перезапуска.
-Если после этого в исправленном файле появился сбой, прежняя версия возвращается сама. Самопочинка этот файл менять не может."""
+Если сбой связан с починкой, прежняя версия возвращается сама. Самопочинка этот файл менять не может."""
 import ast, importlib, inspect, json, os, re, sys, textwrap, threading, time, traceback
 import lessons, repair
 HOT = ("settings", "labels", "match", "feed", "commands", "stress", "tongues", "hands", "pc", "routes", "brain", "ears")      # порядок важен: сначала те, от кого зависят другие
@@ -22,7 +22,7 @@ class Live:
         self.ears, self.busy, self.start, self.closing = ears, busy, start, closing; self.line = ears.line      # путь ответа «да / нет» починка не меняет
         self.at = 0.0; self.more = self.running = False; self.last = ([], 0.0); lessons.on_bug = self.heard
     def heard(self, by, line):
-        """Записана поломка. Жалоба Хозяина и срочное (сбой, не слышит, не отвечает) чинятся посреди разговора, мелочи, замеченные самой программой, ждут сна. Сбой в только что исправленном файле - вернуть как было."""
+        """Записана поломка. Жалоба Хозяина и срочное (сбой, не слышит, не отвечает) чинятся посреди разговора, мелочи, замеченные самой программой, ждут сна. Сбой в только что исправленном файле - проверить, виновата ли починка."""
         files, when = self.last
         if by != "Хозяин" and files and time.time() - when < 1200 and any(re.search(rf"\b{re.escape(f)}:\d", line) for f in files): threading.Thread(target=self.undo, daemon=True).start(); return
         if by != "Хозяин" and not repair.urgent(line) or repair.closed(line): return
@@ -98,4 +98,5 @@ class Live:
             if not self.last[0]: return
             ui = "ui_window.py" in self.last[0]
             if repair.broken(self.log()): self.last = ([], 0.0); self.swap(); ui and self.redraw and self.redraw(); say("вернул прежнюю версию на ходу"); self.more = True
+            elif repair.waiting(True): self.at = time.time(); self.more = True      # другое место: обычная срочная жалоба
         if self.more and not self.running: self.running = True; self.work()

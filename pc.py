@@ -233,9 +233,10 @@ class PC(Touch):
         self.spin(self.corner[0] + x, self.corner[1] + y, -round(px * 120 * 96 / (100 * dpi)))
     def post(self, n=1):
         """На один пост вниз или вверх. В Твиттере меряем границы постов по снимку (feed.py) и ставим пост целиком по центру."""
-        w = 1 if n > 0 else -1
+        w = 1 if n > 0 else -1; win, exe = self.active()
         for _ in range(min(abs(n), 5)):
             if self.feed(w): continue
+            if exe.lower() == "telegram.exe" or self.active()[0] != win: return False
             if re.search(r" / x\b|on x:|twitter", self.title()[1], re.I):
                 was = self.strip()
                 with self.latin(): self.press("j" if w > 0 else "k")      # запасной путь: j/k ставят пост в начало экрана
@@ -246,8 +247,20 @@ class PC(Touch):
     def feed(self, w):
         import feed
         try:
+            say = lambda t: print("    " + t, flush=True)
+            win, exe = self.active()
+            if exe.lower() == "telegram.exe":
+                def roll(px, x, y):
+                    if self.active()[0] != win: raise LookupError
+                    self.roll(px, x, y)
+                if getattr(self, "_chat_win", None) != win:
+                    self._chat = [feed.chat(lambda how=how: self.picture(how), roll, say) for how in ("window", "screen")]; self._chat_win = win
+                for f in self._chat:
+                    if f.go(w): return True
+                    if f.size is not None: break                # посты уже видели: второй раз прокручивать нельзя
+                return False
             if not hasattr(self, "_feed"):
-                say = lambda t: print("    " + t, flush=True); self._feed = [feed.Feed(lambda how=how: self.picture(how), self.roll, say) for how in ("window", "screen")]
+                self._feed = [feed.Feed(lambda how=how: self.picture(how), self.roll, say) for how in ("window", "screen")]
             for f in list(self._feed):
                 if f.go(w): self._feed.sort(key=lambda x: x is not f); return True      # что сработало, пробуем первым
             return False

@@ -377,6 +377,47 @@ def power(need):
             r = stand.tool("powershell", {"command": c, "why": "вимкнути"}, say_yes=True); need("только сам Хозяин" in r.error and not r.asked and not [x for x in r.did if x[0] == "PowerShell"], f"Claude выключил через powershell: {c}: {r.error} {r.did}")
         for n in ("Завершение работы", "Shut down", "Перезавантажити", "Restart", "Вимкнути комп'ютер"): r = stand.tool("do", {"steps": [{"action": "click", "id": 1}]}, items={1: ("кнопка", n, (5, 5))}); need(r.asked, f"кнопка «{n}» нажата без вопроса")
     finally: D._win, D.when, S.LANGS = keep
+def posts(need):
+    """Только нарисованная лента и счётчик прокрутки, без окна и мыши."""
+    import numpy as np, feed, pc, commands
+    from unittest.mock import patch
+    p = pc.PC(); p.active = lambda: (1, "Telegram.exe"); p.title = lambda: (1, "Новости Twitter")
+    def picture(how):
+        a = np.full((580, 860, 4), bg, np.uint8); a[:70] = a[520:] = a[:, :220] = panel
+        for i, (y, z) in enumerate(zip(ys, ys[1:])):
+            y, z = max(70, y - pos), min(520, z - pos - 9)
+            if z > y: a[y:z, 240:670] = fill + i
+        return a
+    def roll(n, x, y):
+        nonlocal pos
+        moves.append(n); pos += round(n)
+    def go(t="следующий пост"): return commands.match(t, p)()
+    with patch.object(feed.time, "sleep"), patch.object(p, "press") as key, patch.object(p, "latin"), patch.object(p, "strip") as strip:
+        for bg, panel, fill in ((205, 250, 244), (22, 32, 39)):
+            pos = 0; moves = []; ys = [-144, 40, 204, 375, 549, 751, 908, 1135]; p.picture = picture; p.roll = roll
+            need(feed.bubbles(picture("")) == (240, 720, [70, 204, 375], 520), f"границы постов Telegram, фон {bg}")
+            need(go() == "" and abs(pos - 167) <= 5, f"следующий пост Telegram: {pos}")
+            need(go("предыдущий пост") == "" and abs(pos + 6) <= 5, f"предыдущий пост Telegram: {pos}")
+            moves.clear(); p.roll = lambda n, x, y: moves.append(n)
+            need(go() is False and len(moves) == 1, f"край ленты Telegram: {moves}")
+            pos = 0; moves.clear(); p.roll = roll
+            p.picture = lambda how: None if how == "window" else picture(how)
+            need(go() == "" and abs(pos - 167) <= 5, "Telegram: снимок экрана вместо пустого окна")
+            pos = 0; moves.clear(); p.picture = lambda how: None if moves else picture(how)
+            need(go() is False and len(moves) == 1, "после потери снимка прокрутили ещё раз")
+            moves.clear(); ys = []; empty = picture(""); talk = empty.copy()
+            talk[80:210, 240:440] = talk[320:490, 240:440] = talk[220:310, 610:830] = fill
+            for a in (empty, talk, empty[:18, :15], None):
+                p.picture = lambda how: a
+                need(go() is False and not moves, "пустой чат, переписка, маленькое окно или нет снимка: нужен Claude")
+            with patch.object(p, "picture", side_effect=OSError("снимок")):
+                need(go() is False and not moves, "снимок не удался: нужен Claude")
+        need(not key.called and not strip.called, "в Telegram попали клавиши X")
+        p.active = lambda: (1, "chrome.exe"); p.title = lambda: (1, "Telegram Web")
+        need(commands.match("следующий пост", p) is None, "в браузере посты смотрит Claude")
+        with patch.object(feed.Feed, "go", return_value=True) as browser:
+            need(p.post() and browser.call_count == 1 and not p._feed[0].fixed, "вкладку Telegram приняли за приложение")
+
 def mending(need):
     """Самопочинка: склейка, выбор, одна минута, тот же разговор на доработке, возврат файлов. Claude подменён."""
     import repair as R, live, lessons, shutil
@@ -435,6 +476,42 @@ def mending(need):
         open(R.NEW, "wb").write(b"\\xff"); need(R.pending() == note and R.back("обрыв"), "повреждена запись, не вернулись к запасной")
         for bad in ("{", "[]", '{"half":true}'):
             open(R.NEW, "w").write(bad); need(not R.pending(), "без целой записи попытался откатить")
+        R.forget_new()
+        # 30.12: сдвинули метод и поменяли текст в другом. Проверяем настоящий возврат файлов в копии.
+        old = "class Brain:\n    def step(self): return 'старое'\n" + "\n" * 576 + "    def send(self):\n        return self.proc.stdin\n"
+        new = old.replace(" return 'старое'", "\n        msg = 'новое'\n        return msg") + "def fresh(): return 1\nX = 2\n"
+        crash = "Сбой в коде AttributeError: 'NoneType' object has no attribute 'stdin' (main.py:196 -> answer.py:123 -> ears.py:276 -> ears.py:307 -> ears.py:313 -> ears.py:388 -> brain.py:582)\n"
+        files = ["brain.py", "commands.py", "feed.py", "pc.py"]
+        for f in files:
+            if f != "brain.py": shutil.copy(R.P(f), k)
+        def trial(log, undo, **extra):
+            R.write(os.path.join(k, "brain.py"), old); R.write(R.P("brain.py"), new)
+            R.write(R.NEW, json.dumps({"from": k, "files": files, "trial": True, "stamp": "30.12 01:10", **extra}))
+            fix("- 30.12 01:00 посты [готово 30.12 01:10]", "- 30.12 01:11 (сам) " + crash.strip())
+            need(R.broken(log) is undo and R.read(R.P("brain.py")) == (old if undo else new) and bool(R.pending()) != undo and ("[готово" in got()[0]) != undo and R.OPEN(got()[1]), f"откат {undo}: {log[:180]} {extra}")
+        trial(crash, False)
+        trial(crash.replace("AttributeError", "TypeError: call()"), False)
+        trial(crash.replace("582", "999"), True)
+        trial(crash.replace("main.py:196", "brain.py:3"), True)
+        for n in (583, 584): trial(crash.replace("582", str(n)), True)
+        trial(crash.replace("ears.py:307", "?"), True)
+        trial("Сбой в коде ValueError: нет пути", True)
+        trial(crash, True, update="2.0")
+        trial(crash, True, half=True)
+        trial(crash + "    записал поломку: " + crash + crash, False)
+        trial(crash * 3, True)
+        trial(crash * 3, False, before=[R.failure_id(R.failures(crash)[0])])
+        trial(crash + "включил починку на лету\n" + crash * 3, False)
+        trial("сторож: программа упала, код 1", True)
+        trial("Программа зависла", True)
+        trial(crash, False, trial=False)
+        v = live.Live(types.SimpleNamespace(line=None), threading.Lock(), lambda: 0, threading.Event())
+        v.running = True; v.last = (files, time.time()); v.log = lambda: crash; v.undo()
+        need(v.more and v.last[0] == files and R.pending(), "после проверки отката потерялась обычная жалоба")
+        old = "def bad("
+        trial(crash, True)
+        a = "class A:\n    def run(self): return 1\nclass B:\n    def run(self): return 2\n"
+        need(R.changed_lines(a, a.replace("return 1", "return 3"))[1] == {2}, "перепутал одноимённые методы")
         R.forget_new()
         # минута после последней жалобы и один проход; мелочи самой программы ждут сна
         n = []; keep_r = R.repair; R.repair = lambda log, limits, talk=False: (n.append(talk), fix("- 28.12 01:01 (Хозяин) раз [готово 28.12 01:02]"), False)[2]
@@ -617,7 +694,7 @@ await send([{kind:"путь",text:pack[0].text}]);assert.equal(issues.length+com
 '''
     r = subprocess.run(["node", "--input-type=module"], cwd=HERE, input=code, capture_output=True, text=True, encoding="utf-8", timeout=15, creationflags=0x08000000)
     need(r.returncode == 0, f"повтор пачки после обрыва: {r.stderr[-350:]}")
-CHECKS = [pages, life, labels, setup, connection, hearing, window, quiet, solid, access, programs, intro, card, power, mending, helping, native]
+CHECKS = [posts, pages, life, labels, setup, connection, hearing, window, quiet, solid, access, programs, intro, card, power, mending, helping, native]
 def run():
     bad = []
     for f in CHECKS:
