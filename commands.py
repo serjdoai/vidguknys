@@ -182,7 +182,7 @@ def match(text, pc, topic=None):
     if c and _match(c[0], pc, topic): return c[1] and (_match(c[1], pc, topic) or _match(c[0].split()[0] + " " + c[1], pc, topic)) or None
     return _match(text, pc, topic)
 def _match(text, pc, topic=None):
-    t = re.sub(r"^((пожалуйста|окей|ок|теперь|хорошо|ладно|так|а|ну|нет|давай|слушай|(я )?(тебе )?(уже )?(говорю|говорил|сказал|сказала)( тебе)?)\s+)+(?=\S+ \S|\S{4})|\s+пожалуйста$", "", norm(text))
+    t = re.sub(r"^((пожалуйста|окей|ок|теперь|хорошо|ладно|так|а|ну|нет|давай|слушай|э+|е{2,}|м{2,}|(я )?(тебе )?(уже )?(говорю|говорил|сказал|сказала|сказав)( тебе)?)\s+)+(?=\S+ \S|\S{4})|\s+пожалуйста$", "", norm(text))
     if not t: t = norm(text)
     t = re.sub(r"^[а-яіїєa-z] (?=(?:открой|открый|запусти|включи|выключи|закрой|покажи|найди|сверни|разверни|сделай)\b)", "", t)      # «в открой твиттер»: обрывок звука перед просьбой
     f = lambda p: re.fullmatch(p, t)
@@ -236,6 +236,14 @@ def _match(text, pc, topic=None):
     if m: w = known_app(m[1])
     if m and w in S.APPS: return lambda: launch(pc, w)
     if m and w in S.SITES: return lambda: pc.site(S.SITES[w]) or f"Открываю {w}."
+    prog = f(r"(?:открой|запусти|включи|покажи) (?:мне )?(?:(программу|програму|приложение|застосунок|додаток|окно) )?(.+)")
+    if prog and len(prog[2].split()) <= 4 and not re.search(r"(^| )(и|а потом)( |$)", prog[2]):      # программу назвали: открытую - сразу вперёд, закрытую - запустить
+        import match as mt
+        name = prog[2]; app = known_app(name)
+        if prog[1] and app in S.APPS: return lambda: launch(pc, app)
+        if own := mt.own_window(name, pc.windows()): return lambda: pc.focus(own[0]) and "" or f"Открываю {name}."
+        if prog[1] and prog[1] != "окно" and (p := pc.find_app(name)): return lambda: pc.open(p) or f"Открываю {name}."
+    if f(r"сделай (?:это )?(?:окно|программу|програму) на (?:весь|полный) (?:экран|екран)"): return lambda: pc.win("max", "") and "" or ""
     if m and len(m[1]) > 3 and m[0].startswith(("открой", "запусти")) and (p := pc.find_app(m[1])): return lambda: pc.open(p) or f"Открываю {m[1]}."
     if f(r"закрой (это )?окно"): return lambda: pc.close_window() or "Закрыл."
     m = f(r"(?:сделай |поставь )?(?:звук|громкость)(?: на)?(?: компьютер\w*| ноутбук\w*)?(?: на)? (\w+)%?(?: процент\w*)?")
@@ -263,9 +271,10 @@ def _match(text, pc, topic=None):
         if f(r"(открой |перейди на |вернись на )?предыдущую вкладку"): return lambda: pc.combo("ctrl", "shift", "tab") or ""
         if f(r"(вернись |иди |go )?(назад|back)"): return lambda: pc.combo("alt", "left") or ""
         if f(r"обнови( эту)?( страницу| ленту| вкладку)?( твиттер\w*| ютуб\w*| инстаграм\w*)?|перезагрузи страницу|(refresh|reload)( the| this)?( page)?"): return lambda: pc.combo("f5") or ""
-    m = f(r"(сверни|скрой|убери|разверни|закрой|переключись на|перейди в|minimize|maximize)(?: мне)?(?: окно| программу| вкладку внизу)?(?: |$)(.*?)(?: с экрана| на экране| окно)?")
+    m = f(r"(сверни|скрой|убери|разверни|закрой|переключись на|перейди в|minimize|maximize)(?: мне)?(?: окно| программу| програму| приложение| застосунок| додаток| вкладку внизу)?(?: |$)(.*?)(?: с экрана| на экране| окно)?")
     if m and not re.search(r"вкладк|видео|диалог|чат|меню|уведомлен|реклам|звук|и (открой|зайди|найди|включи)", t):
         act = {"сверни":"min","скрой":"min","убери":"min","minimize":"min","разверни":"max","maximize":"max","закрой":"close"}.get(m[1], "focus"); q = m[2].replace("сессию браузера", "браузер").replace("сессию в браузере", "браузер").strip()
+        if act == "max": q = re.sub(r"(^| )на (весь|полный) (экран|екран)$", "", q)
         import match as mt
         if act != "focus" and re.fullmatch(r"(все |мои )*(папки|проводник)( все)?", q): return lambda: pc.folders(act) and "" or ""
         if act == "close" and q in ("это", "его") and pc.is_browser(): return lambda: pc.combo("ctrl", "w") or ""
