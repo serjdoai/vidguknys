@@ -56,7 +56,8 @@ BYE = (r"\b(^" + OFF + r"$|отбой|конец работы|на сегодн�
 DICTATE = r"^(клод )?((и|а|ну|теперь|еще) )*(напиши|скажи|передай|ответь|отправь|добавь|спроси)\b (?!погод|сколько|который)"        # диктует сообщение: паузы между словами длиннее
 DOING = r"^(клод )?(напиши|отправь|ответь|включи|открой|найди|скажи|переведи|write|send|open|find|play)\b"
 SPAT = r"(клод )?((ну|все|а|теперь|давай|я|же|кажу|говорю|коротко) )*(спать|сп[иыі]|[ув] ?сн[иыі]|усне|[оа]сн[иыі]|за ?сн[иыіе]й?|засинай|за ?синай|спати|спаты|usn[iy]|zasn[iy])( клод)?( пожалуйста| будь ласка)?"      # одно слово «спать»: только если во фразе нет ничего другого
-bye = lambda t: len(t.split()) <= 9 and (re.search(BYE, t) or re.fullmatch(SPAT, t)) and not re.search(DOING, t)
+ACT = r"\b(удали|удалить|сотри|очисти|убери|закрой|сверни|разверни|открой|включи|выключи|останови|поставь|напиши|отправь|найди|запусти|перейди|пролистай|прокрути|нажми|сохрани|скопируй|вставь|переключи|создай|покажи|ответь|видали|зитри|delete|erase|close|minimize|open|type|send|pause)\b"      # дело, которое надо сделать до сна
+bye = lambda t: len(t.split()) <= 9 and (re.search(BYE, t) or re.fullmatch(SPAT, t)) and not re.search(DOING, t) and not re.search(ACT, re.sub(BYE, " ", t))      # «удали сообщение, а потом усни»: сначала дело, уснёт Claude словом «Сплю»
 
 class Ears:
     def __init__(self, make_brain, pc, speak, show=lambda state, text="": None, beep=lambda kind: None, line=None):
@@ -70,7 +71,7 @@ class Ears:
         self.state = "сон"; self.rest = np.zeros(0, np.float32); self.pre = collections.deque(maxlen=12); self.seg = None
         self.quiet = self.idle = 0.0; self.speaking = False; self.saying = ([], 0.0); self.mask = None; self.expect = 0.0; self.extra = 0; self.hold = None; self.pause = S.PAUSE; self.tail = []; self.when = -9.0
         self.topic = (None, 0.0); self.last_text = None; self.same = 0.0; self.near = []; self.own = self.load_own(); self.last_fast = None; self.checked = self.hits = 0; self.hush = lambda: None; self.history = []
-        self.pool2 = concurrent.futures.ThreadPoolExecutor(1); self.tongue = (None, -9999.0); self.lang = S.HOME; self.on_lang = lambda l: None
+        self.serial = 0; self.lang_mu = threading.Lock(); self.pool2 = concurrent.futures.ThreadPoolExecutor(1); self.tongue = (None, -9999.0); self.lang = S.HOME; self.on_lang = lambda l: None
         self.line.wire(self); self.brain = make_brain(self.line.ask, self.done, self.step); self.brain.tell = self.talk; self.spec = None; self.ahead = None; self.held = ""; self.noisy = 0.0; self.early = None; self.pool = concurrent.futures.ThreadPoolExecutor(1); self.set("сон")
         if hasattr(self.brain, "unfinished"): self.brain.unfinished = self.unfinished
     OWN = os.path.join(S.HERE, "wake.txt")
@@ -95,6 +96,7 @@ class Ears:
         else: self.show("работаю", s)
     def set(self, s, text=""):
         with self.mu:
+            if s == "сон": self.next_phrase()
             keep = self.seg is not None and s not in ("вопрос", "сон") and self.state != "сон"      # Хозяин как раз говорит: не терять начало фразы
             self.state = s; self.idle = 0.0; self.hold = None
             if not keep: self.seg = None; self.quiet = 0.0; self.pre.clear(); self.vad.reset()
@@ -180,16 +182,21 @@ class Ears:
         """Звук -> текст с правильными именами."""
         return self.tidy(self.raw(a))
     def raw(self, a): t = self.last_text = commands.app_names(self.both(a)); return t
+    def next_phrase(self):
+        with self.lang_mu: self.serial += 1; return self.serial
     def both(self, a):
         """Слушают обе модели сразу. Украинский и другие языки главная слышит вторая, русский и английский - первая."""
-        a = self.loud(a); two = self.pool2.submit(self.second_ear, a) if self.second_ear.model is not None and self.state != "сон" and tongues.more() else None
+        number = self.next_phrase(); a = self.loud(a); two = self.pool2.submit(self.second_ear, a) if self.second_ear.model is not None and self.state != "сон" and tongues.more() else None
         t = self.asr.recognize(a, sample_rate=RATE, language=S.LANG).strip()
         if two is None:
             if self.state != "сон": self.hears(t, "")              # во сне говорят не ему: язык по чужим словам не меняем
             return t
         try: return self.pick(t, two.result(4 if self.spoke() or S.HOME not in ("ru", "en") else 0.6))
         except concurrent.futures.TimeoutError:                     # ноутбук занят: эту фразу берём как есть, а язык узнаем к следующей
-            two.add_done_callback(lambda f: f.exception() or self.pick(t, f.result())); return t
+            def late(f):
+                with self.lang_mu:
+                    if number == self.serial and self.state != "сон" and not f.cancelled() and not f.exception(): self.pick(t, f.result())
+            two.add_done_callback(late); return t
         except Exception as e: print("языки:", type(e).__name__, str(e)[:120], flush=True); return t
     def spoke(self):
         """Язык недавних фраз, если это не русский и не английский."""
@@ -281,7 +288,7 @@ class Ears:
         if self.state != "сон": self.level(float(np.sqrt(np.mean(x * x))) if p > 0.3 else 0.0)
         if self.seg is None:
             self.pre.append(x); self.idle += dt
-            if p > 0.5: self.seg = list(self.pre); self.pre.clear(); self.quiet = 0.0; self.echo = time.monotonic() < self.saying[1]
+            if p > 0.5: self.next_phrase(); self.seg = list(self.pre); self.pre.clear(); self.quiet = 0.0; self.echo = time.monotonic() < self.saying[1]
             elif self.hold is not None and self.idle >= self.pause: a, self.hold = self.hold, None; self.task(self.held, a)
             elif self.state == "слушаю" and not self.speaking and self.idle > (max(90, S.SLEEP_AFTER) if time.monotonic() < self.expect else S.SLEEP_AFTER): self.sleep(f"тишина {self.idle:.0f} c")
             return
@@ -444,9 +451,10 @@ class Ears:
         if fast: self.last_fast = (fast, time.monotonic()) if commands.AGAIN_OK.search(clean) else None
         elif self.last_fast and time.monotonic() - self.last_fast[1] < 60 and commands.AGAIN.fullmatch(clean): fast = self.last_fast[0]; self.last_fast = (fast, time.monotonic())
         if fast and not (audio is not None and clean.startswith(("зайди", "найди", "go"))):       # за «зайди в ...» обычно следует продолжение
-            self.history.append(("быстро", clean))
             try: r = fast()
             except Exception as e: r = commands.Say("Не получилось."); print("ошибка:", e)
+            if r is False: self.wish = t; return self.think(t, audio)      # быстро не вышло (такой вкладки нет, звука не слышно): разберётся Claude
+            self.history.append(("быстро", clean))
             self.told(clean, r); print("    выполнил сам, без Claude:", clean, flush=True)
             self.shown(own or t, r); self.reply(r); return
         if not clean or len(clean.split()) < 2 and time.monotonic() > self.expect and not commands.STEP.fullmatch(clean) and clean != "закрой": return
@@ -491,7 +499,10 @@ class Ears:
     def task(self, t, audio=None):
         self.wish = t
         fast = self.quick(self.ru(commands.norm(t)))
-        if fast: r = fast(); self.told(t, r); self.shown(t, r); self.reply(r); return
+        if fast and (r := fast()) is not False: self.told(t, r); self.shown(t, r); self.reply(r); return
+        self.think(t, audio)
+    def think(self, t, audio=None):
+        """Отдать просьбу Claude."""
         self.topic = (None, 0.0); self.brain.lang = self.lang
         self.set("работаю", t); self.extra = 0; self.last_fast = None
         try: self.brain.say(self.second(t, audio))

@@ -181,7 +181,7 @@ class Line:
         if (v is None or isinstance(v, tuple)) and self._safe(self.side, heard):      # «выключи музыку» посреди вопроса - отдельная просьба: уже выполнена
             if any(consent.refuses(t) for t in heard): self.refuse()
             return
-        if v is True and not own and not any(consent.named(t, self.q) for t in heard) and self._safe(self.others):      # рядом звучит видео, а услышано одно «так»: это мог сказать и человек в ролике
+        if v is True and not any(consent.named(t, self.q) for t in heard) and self._safe(self.others):      # рядом звучит видео, а услышано одно «так»: это мог сказать и человек в ролике
             print("    рядом звучит", self.chat, "- одного «да» мало", flush=True)
             if self.tries >= self.TRIES: self._got.put((heard[-1] or heard[0], False)); return
             self.tries += 1; self.asked = time.monotonic(); self._safe(self.hush); self._safe(self.talk, asks.Own(asks.T["fuller"][asks.lang_of(self._safe(self.lang))])); return

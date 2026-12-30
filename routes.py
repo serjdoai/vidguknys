@@ -231,6 +231,7 @@ def learn_site(pc, url, sec=6):
 def site(pc, h, url):
     """Любой сайт: уже открыт во вкладке любого окна браузера - перейти в неё, раздел открыть кликом по странице. False - вкладки нет, открывать как обычно."""
     import pc as P
+    if url.startswith("tab:"): return named_tab(pc, h, url[4:])      # «включи вкладку <название>»
     part = address(url)[2]; first = part.split("/")[0].lower(); known = places().get("sites", {}); here = lambda: same_site((pc.title() or (0, ""))[1], url, known)
     wins = [(w, t) for w, t, e in pc.windows() if e in P.BROWSERS]
     if not wins or not pc.front(None): return False
@@ -255,6 +256,23 @@ def site(pc, h, url):
         e = next((e for e in h.items.values() if e["kind"] in ("ссылка", "кнопка", "меню") and re.search(word, e["name"], re.I) and not same_site(e["name"], url, known)), None); h.items = {}
         if e: was = pc.title(); pc.click(*e["xy"]); pc.changed(was, 1.2); return True
     pc.press("ctrl+l"); time.sleep(0.08); pc.write(url); was = pc.title(); pc.press("enter"); pc.changed(was, 1.5); return True      # значка нет: адрес в этой же вкладке
+def named_tab(pc, h, name):
+    """Вкладка по названию в любом окне браузера: все сказанные слова есть в её подписи (или это известный сайт). False - такой нет."""
+    import difflib, pc as P, commands as C
+    words = lambda s: C.norm(s).replace("гугл", "google").split()
+    said, known = words(name), places().get("sites", {}); url = S.SITES.get(C.known_app(name)) if len(said) == 1 else None
+    tail = r"\s[-–—]\s(google chrome|microsoft.? edge|mozilla firefox|opera|brave)$"      # имя браузера в конце заголовка - не имя вкладки
+    def fits(t): return all(any(difflib.SequenceMatcher(None, w, x).ratio() >= 0.75 for x in words(re.sub(tail, "", t, flags=re.I))) for w in said) or bool(url) and same_site(t, url, known)
+    wins = [w for w, _, e in pc.windows() if e in P.BROWSERS]
+    if not said or not wins or not pc.front(None): return False
+    start = pc.active()[0]
+    for w in sorted(wins, key=lambda x: x != start)[:6]:
+        if w != pc.active()[0] and not pc.focus(w): continue
+        if fits((pc.title() or (0, ""))[1]): return True
+        h.look(); tab = next((e for e in h.items.values() if e["kind"] == "вкладка" and fits(e["name"])), None); h.items = {}
+        if tab: pc.click(*tab["xy"]); return True
+    if pc.active()[0] != start: pc.focus(start)
+    return False
 def tg_field(b):
     """Поле сообщения открытого чата: (x, y) на экране или None. Весь экран Telegram читается по 13 секунд,
     поэтому спрашиваем только элемент с курсором и несколько точек внизу окна."""
@@ -328,11 +346,21 @@ def telegram_send(b, person, text, variants=(), account="", draft=False):
             b.before_type(spot[1], "поле сообщения"); b.hand("Click", loc=list(spot[1]))
         time.sleep(0.08)
         if b.app() != "telegram.exe" or chat(b) != name: return "Не отправлено: пока готовился, открылось другое окно или чат. Вызови ещё раз."
-        b.check(); b.wrote(text, True, spot[1] if spot and spot[0] == r else None, name); ok = b.pc.typed(text)
+        def type_here(xy):
+            b.check(); at = b.place(); b.pc.patience = 0.25      # обычно поле пустое: долго не ждём
+            try: old = b.reads()
+            finally: b.pc.patience = 0.6
+            d = b.draft()
+            if at[1] != "telegram.exe" or chat(b) != name or b.place() != at: raise RuntimeError("Не отправлено: не смог сверить поле сообщения, оставь его как есть.")
+            if old is None or old and not (d and d["at"] == at and d["whole"] and d["text"] == old):
+                b.need("Заменить текст в поле сообщения")
+                if b.place() != at or b.reads() != old or b.place() != at: raise RuntimeError("Не отправлено: чат или текст изменился, оставь его как есть.")
+            b.check(); b.wrote(text, True, xy, name); return b.pc.typed(text)
+        ok = type_here(spot[1] if spot and spot[0] == r else None)
         if not ok:                                              # курсор был не в поле: найдём его и повторим один раз
             i = wait(b, WRITE, 12)
             if i is None: return "Не отправлено: не вижу поле сообщения, дальше сам."
-            b.tg = (r, b.h.items[i]["xy"]); b.before_type(b.tg[1], "поле сообщения"); b.hand("Click", loc=list(b.tg[1])); b.wrote(text, True, b.tg[1], name); ok = b.pc.typed(text)
+            b.tg = (r, b.h.items[i]["xy"]); b.before_type(b.tg[1], "поле сообщения"); b.hand("Click", loc=list(b.tg[1])); ok = type_here(b.tg[1])
         if not ok: return "Не отправлено: текст в поле лёг не полностью, отправку не нажимал. Посмотри screenshot."
         if draft: b.mem(f"Набрано и НЕ отправлено, чат «{name}»: «{text}»"); return f"Набрано в чате «{name}», не отправлено. Проверять не нужно, ответь: Готово. Когда Хозяин скажет «отправь», вызови этот инструмент с тем же текстом без draft."
         b.who, b.reply = name, ""

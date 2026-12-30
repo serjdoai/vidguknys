@@ -37,6 +37,7 @@ $NoAdmin = $NoAdmin -or -not ($Admin -or (Past).admin -eq $true)
 $Lang = $Lang.Trim().ToLower()
 if (-not $Lang) { try { $Lang = (Get-Content "$PSScriptRoot\me.json" -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).lang } catch { } }
 if ($script:Order -notcontains $Lang) { $Lang = "uk" }
+if (-not $Langs) { $Langs = (Past).langs -join ","; if (-not $Langs) { $Langs = $Lang } }
 function T([string]$key, $a = @()) { Say $key $Lang $a }
 function Stop-Here([string]$what) { Write-Host (T "ОСТАНОВИЛОСЬ: {0}" @($what)) -ForegroundColor Red; exit 1 }
 function Need-Space {

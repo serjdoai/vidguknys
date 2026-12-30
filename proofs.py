@@ -29,6 +29,8 @@ def setup(need):
             if os.path.exists(M.F): os.remove(M.F)
             with contextlib.redirect_stdout(io.StringIO()): M.main(args)
             got = json.load(open(M.F, encoding="utf-8")); need(all(got.get(k) == v for k, v in want.items()) and "auto_update" not in got, f"выбор {args}: {got}")
+        line = next((s for s in read("install.ps1").splitlines() if s.startswith("if (-not $Langs)")), "")
+        opened(need, 'function Past { $saved }; foreach ($Lang in "en","ru") { foreach ($saved in $null, @{langs=@($Lang,"de")}) { $Langs = ""; ' + line + '\nWrite-Output "RESULT $Langs" } }', ["en", "en,de", "ru", "ru,de"])
         for home, L, more in (("uk", ("uk",), True), ("pt", ("pt", "en"), True), ("en", ("en",), False), ("ru", ("ru", "en"), False), ("en", ("en", "de"), True)):
             S.HOME, S.LANGS = home, L; S.ME.clear(); S.ME["langs"] = list(L); m, v = fetch.wanted(False); need(m is more and set(v) == {*L, "en"}, f"что скачать для {L}: {m} {v}")
         S.ME.clear(); S.HOME, S.LANGS = "uk", S.ALL; need(fetch.wanted(False) == (True, ["uk", "en"]), "без списка языков вторая модель для украинского обязательна")
@@ -36,6 +38,23 @@ def setup(need):
         M.F = keep; S.ME.clear(); S.ME.update(me); S.HOME, S.LANGS = me.get("ui_lang") or me.get("lang") or "uk", langs
         for f in os.listdir(d): os.remove(os.path.join(d, f))
         os.rmdir(d)
+def connection(need):
+    """Проверка Claude без запуска Claude, браузера и сети."""
+    import brain, check
+    from unittest.mock import patch
+    with patch.object(check, "LOGIN", []), patch.object(check, "WARN", set()), patch.object(brain.Brain, "exe", return_value="claude"), patch.object(check.subprocess, "run") as run:
+        for signed, response, want in ((False, "", "вход в Claude ещё не сделан"), (True, "network error", "Нет связи с Claude. Проверь интернет"), (True, "usage limit", "Лимит Claude закончился"), (True, "subscription expired", "Проверь подписку Claude"), (True, "OK", "отвечает")):
+            check.LOGIN.clear(); check.WARN.clear(); run.return_value = types.SimpleNamespace(stdout=json.dumps({"loggedIn": signed}).encode(), stderr=b"")
+            fake = lambda b: setattr(b, "http", types.SimpleNamespace(shutdown=lambda: None))
+            with patch.object(brain.Brain, "_serve", fake), patch.object(brain.Brain, "say", lambda b, t: b.on_answer(response)):
+                try: got = check.claude()
+                except check.Told as e: got = str(e)
+            need(got.startswith(check.T(want)) and bool(check.LOGIN) != signed and bool(check.WARN) == (signed and response != "OK"), f"проверка Claude: {response}, {got}")
+        run.side_effect = subprocess.TimeoutExpired("auth", 20)
+        need(check.claude().startswith(check.T("Claude не ответил вовремя")) and not check.LOGIN, "зависшая проверка стала отсутствием входа")
+    opened(need, r'''. "HERE\wizard.ps1"
+$script:W = @{ Look = [pscustomobject]@{HasExited=$false}; LoginWatch = @{Elapsed=@{TotalSeconds=21}} }
+Write-Output "RESULT $(Logged-In)"'''.replace("HERE", HERE), ["unknown"])
 def window(need):
     """Окно установки: выбранное доходит до установки, как бы ни переключали - мышью, клавиатурой или программой для незрячих. Ничего не ставит, на экране не видно."""
     code = r'''$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = [Text.Encoding]::UTF8; . "HERE\wizard.ps1"; Read-Labels; function Windows-Lang { "uk" }; function Past { PAST }
@@ -69,6 +88,18 @@ def quiet(need):
         pc = stand.PC(windows=wins); f = commands.match(t, pc); need(f, f"«{t}» не понял"); f and f(); did = [x[0] for x in pc.did]; need(("open" in did) == opens and (opens or ("focus", wins[0][0]) in pc.did), f"«{t}» при окнах {wins}: {pc.did}")
     for t in ("в открой твиттер", "открой твиттер"): pc = stand.PC(); f = commands.match(t, pc); f and f(); need("site" in [x[0] for x in pc.did], f"«{t}» ушло Claude: {pc.did}")
     r = stand.tool("do", {"steps": [{"action": "open_app", "text": "хром"}], "done": True}, windows=[chrome]); need(not any(x[0] == "open" for x in r.did) and ("focus", 5) in r.did, f"Claude открыл второй браузер: {r.did} {r.error}")
+def hearing(need):
+    """Берём из main только обработку сбоев, без окна и микрофона."""
+    import ast
+    src = read("main.py"); tree = ast.parse(src); ns = {}
+    for part in tree.body:
+        if getattr(part, "name", "") in ("Reopen", "stumbled"): exec(ast.get_source_segment(src, part), ns)
+    trips = []; got = []
+    for n in range(7):
+        try: ns["stumbled"](trips, n)
+        except Exception as e: got.append((n, type(e).__name__))
+    ns["stumbled"](trips, 70)
+    need(got == [(5, "Reopen"), (6, "RuntimeError")] and trips == [70] and 'ui.put(("fatal",))' in src and "app.exit(1)" in src and "os._exit(code)" in src, f"после сбоев слуха: {got}, сторож не узнает")
 def solid(need):
     """Что нашла чужая проверка: звук до вопроса - не ответ, выключенный звук не включается, настройки и прежний ролик не теряются, скопированное человеком не затирается, адрес с экрана не правило."""
     import answer, commands, craft, lessons, stand, touch, repair as R, numpy as np
@@ -80,6 +111,11 @@ def solid(need):
     try:
         S.HERE = d; S.ME.clear(); S.ME.update(lang="uk", admin=False); S.save_me(); S.ME["city"] = ["Львів", 1, 2]; S.save_me(); need(S._json("me.json") == dict(S.ME), "настройки записались не те"); open(os.path.join(d, "me.json"), "w").write('{"la'); need(S._json("me.json") == {"lang": "uk", "admin": False}, f"испорченные настройки не восстановились: {S._json('me.json')}")
         T = [threading.Thread(target=S.save_me) for _ in range(12)]; [x.start() for x in T]; [x.join() for x in T]; need(S._json("me.json") == dict(S.ME) and not os.path.exists(os.path.join(d, "me.json.new")), "одновременная запись испортила настройки")
+        S.ME.update(admin=True, share=True); S.save_me(); S.ME.update(admin=False, share=False); S.save_me()
+        f = os.path.join(d, "me.json"); old = json.load(open(f + ".bak", encoding="utf-8"))
+        need(old.get("admin") is old.get("share") is False, "в запасных настройках осталось разрешение")
+        R.write(f, "{"); R.write(f + ".bak", '{"admin":true,"share":true,"lang":"en"}')
+        need(S._json("me.json") == dict(admin=False, share=False, lang="en"), "старая копия настроек вернула доступ или помощь автору")
         film = os.path.join(d, "film.mp4"); open(film, "w").write("старый"); k = craft.Kit(d, None); k.info = lambda q: ""; craft.ffmpeg = lambda: "ffmpeg"
         for code, text, want in ((1, "", "старый"), (0, "новый", "новый")):
             def run(cmd, where, sec, code=code, text=text): text and open(os.path.join(where, cmd[-1]), "w").write(text); return types.SimpleNamespace(returncode=code, stderr=b"")
@@ -249,6 +285,10 @@ def card(need):
             for url, t, want in (("x.com/a/status/1/photo/2", "закрой", "esc"), ("x.com/a/status/1/photo/2", "закрой это", "esc"), ("https://www.instagram.com/stories/a/1/", "закрой", "esc"), ("x.com/a/status/1/photo/1", "следующая картинка", "right"), ("x.com/a/status/1/photo/2", "предыдущее фото", "left"), ("x.com/a/status/1/photo/1", "следующая картинка в посте", "right"), ("x.com/home", "закрой", None), ("youtube.com/watch?v=1", "следующая картинка", None), ("", "закрой", None)):
                 stand.PC.address = lambda s, u=url: u; r = stand.said(t, title="Home / X - Google Chrome", exe="chrome.exe"); did = [d for d in r.did if d[0] in ("press", "combo", "win", "close", "close_window")]
                 need(did == [("press", want)] and not r.claude if want else not did and len(r.claude) == 1, f"«{t}» на {url or 'неизвестной странице'}: {did}, Claude: {r.claude}")
+            for t, key in (("назад на картинку", "left"), ("верни предыдущее фото", "left"), ("назад до фото", "left"), ("попереднє фото", "left"), ("previous picture", "left"), ("next photo", "right")):
+                for url in ("x.com/home", "x.com/a/status/1/video/1" if key == "esc" else "x.com/a/status/1/photo/2"):
+                    stand.PC.address = lambda s, u=url: u; r = stand.said(t, title="Home / X - Google Chrome", exe="chrome.exe")
+                    need(not r.did and r.claude if url.endswith("home") else r.did == [("press", key)] and not r.claude, f"«{t}» на {url}: {r.did} {r.claude}")
             r = stand.said("закрой", title="Блокнот", exe="notepad.exe"); need(any(d[:2] == ("win", "close") for d in r.did), f"«закрой» вне браузера: {r.did}"); r = stand.said("закрой браузер", title="Home / X - Google Chrome", exe="chrome.exe"); need(any(d[:2] == ("win", "close") for d in r.did), f"«закрой браузер»: {r.did}")
         finally:
             if real_ is None: del stand.PC.address
@@ -358,14 +398,26 @@ def mending(need):
         # выбор: обычные пачкой, не поддавшиеся по одной; лимит
         T = " [попытка 28.12 01:20: x]"; L = ["- 28.12 01:01 (Хозяин) раз", "- 28.12 01:02 (Хозяин) два" + T, "- 28.12 01:03 (сам) три", "- 28.12 01:04 (Хозяин) четыре" + T, "- 28.12 01:05 (Хозяин) не слышит меня"]
         need(R.pick(L, False, "") == [0, 2, 4] and R.pick(L, True, "") == [0, 4] and R.pick(L[1:2] + L[3:4], True, "") == [0] and R.pick(L, True, "срочное") == [4] and R.pick(L, True, "всё") == [], "что чинить за проход")
-        t = time.time(); need([R.limited(x) for x in ({}, {"five_hour": 71}, {"five_hour": 71, "five_hour_reset": t - 5}, {"five_hour": 99, "seven_day": 86}, {"five_hour": 70, "seven_day": 85})] == ["", "срочное", "", "всё", ""], "пороги лимита")
+        t = time.time(); need([R.limited(x) for x in ({}, {"five_hour": 71}, {"five_hour": 71, "five_hour_reset": t - 5}, {"five_hour": 99, "seven_day": 86}, {"seven_day": 84}, {"five_hour": 70, "seven_day": 85})] == ["", "срочное", "", "всё", "", "срочное"], "пороги лимита")
+        limits = {"five_hour": 71, "five_hour_reset": t + 300, "seven_day": 85, "seven_day_reset": t + 86400}
+        need(R.retry_at(limits) == t + 86400 and R.pick(L, False, R.limited(limits)) == [4] and R.retry_at(dict(limits, seven_day=84)) == t + 300, "при 85% чинить срочное, остальное после недельного сброса")
+        import brain
+        from unittest.mock import patch
+        b = brain.Brain.__new__(brain.Brain); b.exe = lambda: "claude"; b.limits = {"seven_day": 84}; b.warn = lambda *a: None
+        response = {"type":"control_response","response":{"response":{"rate_limits":{"seven_day":{"utilization":85}}}}}
+        with patch.object(subprocess, "run", return_value=types.SimpleNamespace(stdout=json.dumps(response))) as run:
+            need(b.refresh_limits() and b.limits["seven_day"] == 85 and "get_usage" in run.call_args.kwargs["input"], "расход между проходами не обновился")
+            run.return_value = types.SimpleNamespace(stdout='{"num_turns":12,"result":"OK"}', returncode=0); budget = [20]
+            for _ in range(3): keep[4]("claude", "model", "test", d, None, budget)
+            need([c.args[0][c.args[0].index("--max-turns") + 1] for c in run.call_args_list[1:]] == ["20", "8"], "доработка превысила бюджет прохода")
         # доработка: всё найденное сразу и в тот же разговор; на месте не прошло или зависло - прежние файлы
         R.prove = lambda work, said: ("", 0); models = []
-        def claude(exe, model, text, work, talk=None):
+        def claude(exe, model, text, work, talk=None, budget=None):
+            need(budget == [50], "обычная жалоба без предела обращений")
             calls.append((model, text, talk)); f = os.path.join(work, "commands.py"); src = R.read(os.path.join(d, "commands.py"))
             R.write(f, src + ("\nimport subprocess\nZZ = open('x')\n" if len(calls) == 1 else "\nZZ = 1\n")); len(calls) == 1 and R.write(os.path.join(work, "case.py"), "import os\nimport socket\ndef case_1(): assert 0\n"); len(calls) > 1 and R.write(os.path.join(work, "case.py"), "import time\ndef case_1(): assert 1\n"); return "ГОТОВО 1 [commands.py]: исправил", talk or "talk-1"
         for name, second, stays in (("прошла", lambda: "", True), ("не прошла", lambda: "плохо", False), ("зависла", lambda: (_ for _ in ()).throw(TimeoutError("долго")), False)):
-            calls.clear(); R.ask_claude = claude; before = R.read(os.path.join(d, "commands.py")); os.path.exists(R.NEW) and os.remove(R.NEW); R.selftest = lambda where, second=second: second() if where == d else ""; fix("- 28.12 01:24 (Хозяин) громкость меняется не туда: сказал тише, стало громче")
+            calls.clear(); R.ask_claude = claude; before = R.read(os.path.join(d, "commands.py")); R.forget_new(); R.selftest = lambda where, second=second: second() if where == d else ""; fix("- 28.12 01:24 (Хозяин) громкость меняется не туда: сказал тише, стало громче")
             ok = R.repair("01:23:50 работаю | сделай тише\n    выполнил сам, без Claude: сделай тише\n", {}, True); after = R.read(os.path.join(d, "commands.py"))
             need(len(calls) == 2 and calls[0][2] is None and calls[1][2] == "talk-1" and len(calls[1][1]) < 2500 and "subprocess" in calls[1][1] and "open(" in calls[1][1] and "socket" in calls[1][1], f"доработка: {[(c[0], len(c[1]), c[2]) for c in calls]} {calls[-1][1][:300]}")
             need((ok is True) == stays and ("ZZ = 1" in after) == stays and (after == before or stays) and ("[готово" in got()[0]) == stays, f"проверка на месте {name}: {ok}, файл {'новый' if after != before else 'прежний'}, {got()}"); R.write(os.path.join(d, "commands.py"), before)
@@ -374,6 +426,16 @@ def mending(need):
         ran = []; R.selftest = lambda where: ran.append(where) or ""; w = tempfile.mkdtemp(); R.write(os.path.join(w, "a.py"), "x = 1"); need(R.sound(w) == R.sound(w) == "" and len(ran) == 1, f"проверка копии на том же коде повторяется: {len(ran)}"); R.write(os.path.join(w, "a.py"), "x = 2"); R.sound(w); need(len(ran) == 2, "код другой, а копию не проверил"); shutil.rmtree(w, ignore_errors=True)
         os.makedirs(os.path.join(d, "cases"), exist_ok=True); k = os.path.join(d, "backup", "k"); os.makedirs(k, exist_ok=True); R.write(os.path.join(k, "case-a.py"), "x = 1\n"); shutil.copy(os.path.join(d, "commands.py"), k); R.write(R.NEW, json.dumps({"from": k, "files": ["commands.py"], "cases": ["a.py"]})); R.back("проверка"); need(os.path.exists(os.path.join(d, "cases", "a.py")), "откат не вернул снятую проверку")
         need("### commands.py, match" in text and "работаю | сделай тише" in text and "ЧЕГО ПРОГРАММА НЕ ПРОПУСТИТ" in text and "from stand import said, tool" in text and len(text) < 48000, f"задание для Claude: {len(text)} знаков")
+        from unittest.mock import patch
+        note = {"from": k, "files": ["commands.py"], "half": True}; R.write(R.NEW, json.dumps(note))
+        with patch.object(os, "replace", side_effect=OSError("обрыв")):
+            try: R.write(R.NEW, "{}")
+            except OSError: pass
+        need(json.loads(R.read(R.NEW)) == note, "оборванная запись испортила откат")
+        open(R.NEW, "wb").write(b"\\xff"); need(R.pending() == note and R.back("обрыв"), "повреждена запись, не вернулись к запасной")
+        for bad in ("{", "[]", '{"half":true}'):
+            open(R.NEW, "w").write(bad); need(not R.pending(), "без целой записи попытался откатить")
+        R.forget_new()
         # минута после последней жалобы и один проход; мелочи самой программы ждут сна
         n = []; keep_r = R.repair; R.repair = lambda log, limits, talk=False: (n.append(talk), fix("- 28.12 01:01 (Хозяин) раз [готово 28.12 01:02]"), False)[2]
         try:
@@ -411,8 +473,9 @@ def helping(need):
         share.where = lambda: url
         for me in ({}, {"share": False}, {"share": True, "dev": True}): S.ME.clear(); S.ME.update(me); share.nightly(); need(not got and not os.path.exists(share.OUT), f"без согласия ушло: {me} {got}")
         S.ME.clear(); S.ME["share"] = True; share.where = lambda: ""; share.nightly(); box = json.loads(R.read(share.OUT)); need(not got and 0 < len(box) <= share.KEEP, f"адреса нет: {got} {box}")
-        share.where = lambda: url; ok[0] = False; share.nightly(); need(len(got) == 1 and json.loads(R.read(share.OUT)), "приёмник не принял, а накопленное пропало"); ok[0] = True; got.clear(); share.nightly(); text = json.dumps(got, ensure_ascii=False)
-        need(len(got) == 1 and set(got[0]) == {"version", "items"} and all(set(x) == {"kind", "text", "helped"} for x in got[0]["items"]) and "страница ушла вверх" in text and "прокрутка вниз" in text and "перейти в его вкладку" in text, f"ушло не то: {text}")
+        share.where = lambda: url; ok[0] = False; share.nightly(); need(len(got) == 1 and json.loads(R.read(share.OUT)), "приёмник не принял, а накопленное пропало"); first = got[0]["items"]; ok[0] = True; got.clear(); share.nightly(); text = json.dumps(got, ensure_ascii=False)
+        need(got[0]["items"] == first and len({x.get("id") for x in first if re.fullmatch("[0-9a-f]{32}", x.get("id", ""))}) == len(first), "при повторе сменились или совпали номера улучшений")
+        need(len(got) == 1 and set(got[0]) == {"version", "items"} and all(set(x) == {"kind", "text", "helped", "id"} for x in got[0]["items"]) and "страница ушла вверх" in text and "прокрутка вниз" in text and "перейти в его вкладку" in text, f"ушло не то: {text}")
         need(not re.search(r"(?i)мар[іи]ч|петренко|хвор|грош|docx|3805|firm|мам|zorinka|сестр|берем|операци|олег|Сбой|Spotify", text), f"ушло личное: {text}"); got.clear(); share.nightly(); need(not got and json.loads(R.read(share.OUT)) == [], "одно и то же ушло дважды")
         R.write(R.FIX, "\n".join(f"- 28.12 02:01 (Хозяин) Программа {('долго', 'медленно', 'дважды', 'неправильно', 'опять', 'часто')[n % 6]} {('открывает', 'закрывает', 'ищет', 'листает', 'путает')[n // 6 % 5]} {('страницу', 'вкладку', 'кнопку', 'список', 'карточку')[n // 30]} [готово 28.12 02:05]" for n in range(150))); share.where = lambda: ""; share.nightly(); need(len(json.loads(R.read(share.OUT))) == share.KEEP, f"накопленное без предела: {len(json.loads(R.read(share.OUT)))} из {len(share.items())}")
         e = ears_for("uk"); e.direct.saving = S.ME.__setitem__; e.command("не ділися з автором", None); settle(lambda: e.voiced); share.where = lambda: url; share.nightly(); need(S.ME.get("share") is False and not got and not os.path.exists(share.OUT) and "Больше не делюсь" in e.voiced[0], f"«не ділися з автором»: {S.ME} {got}")
@@ -473,6 +536,8 @@ def life(need):
     try:
         for t, w in (("Зроби голосніше, ні, навпаки, тихіше", [("volume", -10)]), ("Сделай потише, нет, погромче", [("volume", 10)]), ("Наступна пісня, ой, попередня", [("media", "prev")]), ("Open YouTube, no, Spotify instead", [("open", "spotify:")]), ("Закрой это окно, нет, не надо", []), ("Не тише", [])):
             r = stand.said(t); need(r.did[:1] == w, f"передумал: «{t}» -> {r.did}, а надо {w}")
+        for t, change in (("сделай чуть тише", -10), ("громче его сделай", 10), ("зроби голосніше", 10), ("почему стало тише?", 0), ("чому стало голосніше?", 0), ("тут громче чем дома", 0), ("звук стал тише", 0)):
+            r = stand.said(t); need(r.did == [("volume", change)] if change else not r.did and r.claude, f"громкость «{t}»: {r.did} {r.claude}")
         for t in ("Ні, стоп, не те", "Стій, не туди", "Зачекай", "Досить", "Нет, стоп, не то", "Подожди", "Wait", "No, stop, not that"): r = stand.said(t, state="работаю"); need(r.state == "слушаю" and not r.claude, f"посреди дела «{t}» не остановило: {r.state} {r.claude}")
         for t in ("Ні, я хотів інший чат", "Нет, напиши Оле, а не Коле"): r = stand.said(t, state="работаю"); need(r.state == "работаю" and r.claude, f"поправка «{t}» остановила дело или потерялась: {r.state}")
         for t in ("Допоможи", "Помоги", "Help", "Що я можу сказати?", "Что я могу сказать?", "What can I say?"): r = stand.said(t); need(not r.claude and r.spoke, f"новичок сказал «{t}», а подсказки нет: {r.claude}")
@@ -498,6 +563,17 @@ def life(need):
         for yes, w in ((True, ["вышел"]), (False, []), (None, [])):
             out = []; e = stand._ears(stand.PC(), []); e.talk = lambda t: None; d = D.Direct.__new__(D.Direct); d.ears = e; d.leave = lambda: out.append("вышел"); d.tell = lambda *a: None; e.line.ask = lambda q, *a: yes; d.quit(); need(out == w, f"выключение программы при ответе {yes}: {out}")
         e = stand._ears(stand.PC(), []); e.set("слушаю"); e.seg = [np.zeros(512, np.float32)] * 40; e.hold = np.zeros(9000, np.float32); e.held = "напиши оле"; e.line.on = True; e.line.seg = [np.zeros(512, np.float32)]; e.lost_ear(); need(e.seg is e.hold is e.line.seg is None and e.line.on and e.state == "слушаю", "микрофон сменился, а обрывок фразы остался или вопрос закрылся")
+        # Вторая модель закончила уже после следующей фразы или сна
+        callbacks = []; e = stand._ears(stand.PC(), []); e.set("слушаю"); e.second_ear.model = True
+        slow = types.SimpleNamespace(result=lambda timeout: (_ for _ in ()).throw(TimeoutError()), add_done_callback=callbacks.append)
+        e.pool2 = types.SimpleNamespace(submit=lambda *a: slow); e.asr.text = "please tell me what time it is"; audio = np.zeros(16000, np.float32)
+        for action in ("новая", "сон", "ждёт"):
+            e.both(audio)
+            if action == "новая": e.second_ear.model = None; e.both(audio); e.second_ear.model = True
+            if action == "сон": e.set("сон"); e.set("слушаю")
+            e.lang = "en"; e.tongue = (None, -9999.0)
+            callbacks.pop()(types.SimpleNamespace(cancelled=lambda: False, exception=lambda: None, result=lambda: "підкажи мені будь ласка котра зараз година"))
+            need(e.lang == ("uk" if action == "ждёт" else "en"), f"опоздавшая фраза, {action}: {e.lang}")
         b = brain.Brain.__new__(brain.Brain); b.limits = {"five_hour_reset": time.time() + 3600}; b.enter = lambda: False      # настоящую страницу входа проверка не открывает
         for t, w in (("Claude AI usage limit reached|1767000000", "Лимит Claude закончился"), ("You've hit your session limit", "Лимит Claude закончился"), ("API Error: Connection error.", "Нет связи с Claude. Проверь интернет"), ("API Error (529 overloaded_error)", "Нет связи с Claude. Проверь интернет"), ("Invalid API key · Please run /login", "Claude Code отключился. Проверь вход в аккаунт")):
             r = b.trouble(t)
@@ -513,7 +589,32 @@ def life(need):
         b.proc = types.SimpleNamespace(); b.wait = time.monotonic(); b.SLOW = 0.5; b.lock = types.SimpleNamespace(locked=lambda: False); seen = []; b.on_step = seen.append; b.patience(b.proc); need(seen == ["slow"], f"Claude молчит, а человек не знает: {seen}")
         b.wait = time.monotonic(); b.lock = types.SimpleNamespace(locked=lambda: True); seen.clear(); threading.Timer(1.6, lambda: setattr(b, "wait", 0.0)).start(); b.patience(b.proc); need(not seen, "ждёт не Claude, а рук или ответа, а пожаловался на Claude")
     finally: S.LANGS, S.HOME = keep
-CHECKS = [life, labels, setup, window, quiet, solid, access, programs, intro, card, power, mending, helping, native]
+def pages(need):
+    """Приёмник есть в исходниках, в выпуск программы не входит."""
+    import shutil
+    if not os.path.isfile(os.path.join(HERE, "receiver/api/share.js")) or not shutil.which("node"): return
+    code = r'''
+import handler from "./receiver/api/share.js";
+import assert from "node:assert/strict";
+const issues=[], comments=[];
+let fail=true, status;
+globalThis.fetch=async (url, opts)=>{
+  const reply=x=>({ok:true,json:async()=>x}), n=issues.length+comments.length;
+  if(opts.method==="GET") return reply(url.includes("/issues/comments?")?comments:url.includes("/issues?")?issues.slice():{private:true});
+  if(fail&&n===9){fail=false;return {ok:false,status:503}}
+  const x={...JSON.parse(opts.body),number:n+1};
+  (url.endsWith("/comments")?comments:issues).push(x);return reply(x)
+};
+const send=items=>handler({method:"POST",headers:{},body:{items}},{status(n){status=n;return this},json(x){return x}});
+const pack=Array.from({length:20},(_,i)=>({kind:"путь",text:"Открывает нужную страницу дважды "+i,id:i.toString().padStart(32,"0")}));
+await send(pack);assert.equal(status,502);assert.equal(issues.length+comments.length,9);
+await send(pack);assert.equal(status,200);assert.equal(issues.length+comments.length,20);
+await send(pack);assert.equal(issues.length+comments.length,20);
+await send([{kind:"путь",text:pack[0].text}]);assert.equal(issues.length+comments.length,21);
+'''
+    r = subprocess.run(["node", "--input-type=module"], cwd=HERE, input=code, capture_output=True, text=True, encoding="utf-8", timeout=15, creationflags=0x08000000)
+    need(r.returncode == 0, f"повтор пачки после обрыва: {r.stderr[-350:]}")
+CHECKS = [pages, life, labels, setup, connection, hearing, window, quiet, solid, access, programs, intro, card, power, mending, helping, native]
 def run():
     bad = []
     for f in CHECKS:

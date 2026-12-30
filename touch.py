@@ -166,11 +166,12 @@ class Touch:
             e = ui.ElementFromHandle(h).FindFirst(4, ui.CreatePropertyCondition(30003, 50004))
             if e and e.CurrentClassName == "OmniboxViewViews": return e.GetCurrentPattern(10002).QueryInterface(U.IUIAutomationValuePattern).CurrentValue
         return self._ui(f)
+    patience = 0.6                                              # сколько ждать текст из поля; пустое поле молчит всё это время
     def grab(self):
         """Весь текст поля под курсором: выделить, скопировать, вернуть буфер. None - содержимое буфера не сохранить, читать поле нельзя."""
         if not self._borrow(): return None
         try:
-            self._clip(""); self._keys("ctrl+a", 1); self._keys("ctrl+c", 1); end = time.time() + 0.6; got = ""
+            self._clip(""); self._keys("ctrl+a", 1); self._keys("ctrl+c", 1); end = time.time() + self.patience; got = ""
             while not got and time.time() < end: time.sleep(0.03); got = self._clip() or ""
             self._keys("end", 1)
         finally: self._return_clip()

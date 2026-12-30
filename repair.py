@@ -51,7 +51,32 @@ now = lambda: time.strftime("%d.%m %H:%M")
 def read(f):
     try: return open(f, encoding="utf-8").read()
     except OSError: return ""
+def atomic(f, t):
+    """Сначала целая запись рядом, потом подмена."""
+    tmp = f + "." + uuid.uuid4().hex + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as h: h.write(t); h.flush(); os.fsync(h.fileno())
+        os.replace(tmp, f)
+    finally:
+        if os.path.exists(tmp): os.remove(tmp)
+def pending():
+    """Запись отката могла оборваться ещё в прежней версии программы."""
+    for f in (NEW, NEW + ".bak"):
+        try:
+            d = json.loads(read(f))
+            if not isinstance(d, dict) or not isinstance(d.get("from"), str) or not isinstance(d.get("files"), list): continue
+            if not d["files"] or os.path.dirname(os.path.abspath(d["from"])) != os.path.abspath(os.path.dirname(NEW)): continue
+            if any(type(d.get(k, False)) is not bool for k in ("half", "trial")): continue
+            if not isinstance(d.get("cases", []), list) or not isinstance(d.get("base", ""), str): continue
+            if not all(isinstance(s, str) and re.fullmatch(r"[\w. -]+(?:/[\w. -]+)*", s) and ".." not in s for s in d["files"] + d.get("cases", [])): continue
+            if os.path.isdir(d["from"]) and all(os.path.isfile(os.path.join(d["from"], s)) for s in d["files"]): return d
+        except (ValueError, OSError, RecursionError): pass
+    return {}
+def forget_new():
+    for f in (NEW + ".bak", NEW):
+        if os.path.exists(f): os.remove(f)
 def write(f, t):
+    if f == NEW: atomic(f, t); atomic(f + ".bak", t); return
     with open(f, "w", encoding="utf-8") as h: h.write(t)
 
 ASK = """Ты разработчик голосового помощника Хозяина и сам отвечаешь за то, чтобы он с каждым разговором становился лучше. Передать работу некому: Хозяин не программист и просить никого не будет.
@@ -250,20 +275,23 @@ keybd_event, mouse_event, SendInput, PostMessage, SetCursorPos, методы _cl
 Нельзя менять строки, где это уже есть, заводить классы и методы с именами: """
 def broken(log):
     """После прошлой починки код стал сбоить: вернуть старую версию, а починенное открыть заново."""
-    d = json.loads(read(NEW) or "{}")
+    d = pending()
     if not d.get("files") or d.get("judged"): return False
     log = log[max(log.rfind("перезапуск после починки"), log.rfind("включил починку на лету"), 0):]; where = re.findall(r"Сбой в коде .*?\((.*?)\)", log)
     if not any(f in w for w in where for f in d["files"]):
         if "Claude:" in log or "выполнил сам" in log: d["judged"] = True; write(NEW, json.dumps(d))      # поработала разговор без сбоев
         return False
     stamp = d.get("stamp", "?"); back("после неё появились сбои в коде"); write(FIX, read(FIX).replace(f"[готово {stamp}]", f"[попытка {now()}: починка дала сбой {where[0][:80]}]")); print("починка: вернул прежнюю версию, новая сбоила", flush=True); return True
-def ask_claude(exe, model, text, work, talk=None):
+def ask_claude(exe, model, text, work, talk=None, budget=None):
     """(ответ или None, номер разговора). talk - продолжить этот же разговор: доработка не читает всё заново."""
+    if budget is not None and not budget[0]: return None, talk or ""
+    cap = ["--max-turns", str(budget[0])] if budget is not None else []
     sid = talk or str(uuid.uuid4())
-    r = subprocess.run([exe, "-p", "--model", model, "--effort", "medium", "--tools", "Read,Edit,Grep,Glob", "--permission-mode", "acceptEdits", "--strict-mcp-config", *(["--resume", talk] if talk else ["--session-id", sid]), "--output-format", "json"],
+    r = subprocess.run([exe, "-p", *cap, "--model", model, "--effort", "medium", "--tools", "Read,Edit,Grep,Glob", "--permission-mode", "acceptEdits", "--strict-mcp-config", *(["--resume", talk] if talk else ["--session-id", sid]), "--output-format", "json"],
                        input=text, cwd=work, capture_output=True, text=True, encoding="utf-8", timeout=1200, creationflags=FLAGS)
     try: m = json.loads(r.stdout); m = m[-1] if isinstance(m, list) else m
     except ValueError: m = {"is_error": True, "result": (r.stdout + r.stderr)[-200:]}
+    if budget is not None: budget[0] = max(0, budget[0] - max(1, int(m.get("num_turns") or budget[0])))
     u = m.get("usage") or {}; said = str(m.get("result") or ""); ok = not r.returncode and not m.get("is_error")
     print(f"    починка ({model}{', тот же разговор' if talk else ''}): {m.get('num_turns')} обращений, новых токенов {sum(u.get(k) or 0 for k in ('input_tokens', 'cache_creation_input_tokens', 'output_tokens'))}, перечитано {u.get('cache_read_input_tokens')}" if ok else f"    починка ({model}): не ответил, {said[:200]}", flush=True)
     return (said if ok else None), str(m.get("session_id") or sid)
@@ -276,9 +304,14 @@ def forget_talk(ids):
             except OSError: pass
 WEEK, FIVE = 85, 70
 def limited(limits, now_=None):
-    """"" - чинить всё, "срочное" - пятичасового осталось мало, "всё" - недельного мало, ждём. Время сброса прошло - старый процент уже ни о чём не говорит."""
+    """"" - чинить всё, "срочное" - мало на пять часов или достигли 85% за неделю, "всё" - выше 85%, ждём. Время сброса прошло - старый процент уже ни о чём не говорит."""
     now_ = now_ or time.time(); left = lambda k: (limits.get(k) or 0) if not limits.get(k + "_reset") or limits[k + "_reset"] > now_ else 0
-    return "всё" if left("seven_day") > WEEK else "срочное" if left("five_hour") > FIVE else ""
+    week = left("seven_day")
+    return "всё" if week > WEEK else "срочное" if week >= WEEK or left("five_hour") > FIVE else ""
+def retry_at(limits):
+    week = limits.get("seven_day_reset") or 0
+    if (limits.get("seven_day") or 0) >= WEEK and (not week or week > time.time()): return week
+    return limits.get("five_hour_reset") or 0
 def pick(lines, talk, limit):
     """Что чинить за этот проход. Первая попытка - одной пачкой на обычной модели. Не поддавшиеся - по одной и на модели посильнее: дорогая не тратится на всю пачку."""
     ready = [i for i, l in enumerate(lines) if ripe(l, talk) and (not limit or limit == "срочное" and urgent(l))]
@@ -312,10 +345,11 @@ def repair(log, limits, talk=False):
     try:
         exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude.exe")
         done = [l[2:300] for l in lines if "[готово" in l][-8:]; ask = task(lines, todo, log, work, done); note = ""
+        budget = None if any(urgent(lines[i]) for i in todo) else [50]      # на весь проход, вместе с доработками
         def turn(model, sid):
             """Первый раз - всё задание, на доработке - только замечания в тот же разговор. Разговор не продолжился - начать новый с полным заданием."""
-            out, new = ask_claude(exe, model, note if sid else ask + note, work, sid); talks.append(new)
-            if out is None and sid: out, new = ask_claude(exe, model, ask + note, work); talks.append(new)
+            out, new = ask_claude(exe, model, note if sid else ask + note, work, sid, budget); talks.append(new)
+            if out is None and sid: out, new = ask_claude(exe, model, ask + note, work, None, budget); talks.append(new)
             return out, new
         for attempt in range(1, ROUNDS + 1):                                     # не прошло проверку - Claude узнаёт причину и поправляет
             out, sid = turn(model, sid)
@@ -358,7 +392,7 @@ def repair(log, limits, talk=False):
     return place(good, stale, work, stamp, did, proof, t0) or undone
 def place(good, stale, work, stamp, did, proof, t0):
     """Поставить починенное и проверить ещё раз уже на месте. Не прошло, зависло или сорвалось на полпути - прежние файлы возвращаются."""
-    keep = P("backup", time.strftime("%Y%m%d-%H%M%S")); os.makedirs(keep, exist_ok=True); old = json.loads(read(NEW) or "{}"); files = list(good); moved = []
+    keep = P("backup", time.strftime("%Y%m%d-%H%M%S")); os.makedirs(keep, exist_ok=True); old = pending(); files = list(good); moved = []
     for f in good: shutil.copy(P(f), keep)
     trial = bool(old.get("trial")); undo = {f: read(P(f)) for f in good}
     try:
@@ -375,7 +409,7 @@ def place(good, stale, work, stamp, did, proof, t0):
     if why:
         for f, t in undo.items(): write(P(f), t)                                 # ровно то, что было до этого прохода; предыдущая починка остаётся
         for f in moved: shutil.move(os.path.join(keep, "case-" + f), P("cases", f))
-        write(NEW, json.dumps(old)) if old else os.path.exists(NEW) and os.remove(NEW)
+        write(NEW, json.dumps(old)) if old else forget_new()
         with lessons.MU: write(FIX, read(FIX).replace(f"[готово {stamp}]", f"[попытка {stamp}: на месте не прошла проверку]"))
         with open(DONE, "a", encoding="utf-8") as h: h.write(f"- {now()} последнюю починку отменил: на месте не прошла проверку: {why[:200]}\n")
         print("починка: вернул как было,", why[:250], flush=True); return False
@@ -388,12 +422,12 @@ def place(good, stale, work, stamp, did, proof, t0):
 
 def back(why):
     """Вернуть версию до последней починки."""
-    d = json.loads(read(NEW) or "{}")
+    d = pending()
     if not d: return False
     for f in d["files"]: shutil.copy(os.path.join(d["from"], *f.split("/")), P(*f.split("/")))
     for f in d.get("cases") or []:                                               # снятые вместе с починкой проверки тоже возвращаются
         if os.path.exists(os.path.join(d["from"], "case-" + f)): shutil.move(os.path.join(d["from"], "case-" + f), P("cases", f))
-    os.remove(NEW)
+    forget_new()
     if d.get("base") and os.path.isdir(d["base"]): shutil.rmtree(P("base"), ignore_errors=True); shutil.copytree(d["base"], P("base"))      # откат обновления: и точка отсчёта прежняя
     with open(DONE, "a", encoding="utf-8") as h: h.write(f"- {now()} последнюю починку отменил: {why}\n")
     return True

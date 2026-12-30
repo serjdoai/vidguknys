@@ -94,6 +94,11 @@ def arms(hands):
     for n in range(3):
         try: return hands.start()
         except (RuntimeError, OSError) as e: print("руки:", str(e)[:120] + (", запускаю ещё раз" if n < 2 else ""), flush=True); time.sleep(5)
+class Reopen(Exception): pass
+def stumbled(trips, now):
+    trips[:] = [t for t in trips if now - t < 60] + [now]
+    if len(trips) == 6: raise Reopen
+    if len(trips) > 6: raise RuntimeError("слух не восстановился")
 def listen():
     try:
         show("загрузка", "Ещё несколько секунд..."); pc, hands = PC(), Hands()
@@ -105,8 +110,11 @@ def listen():
         threading.Timer(4, second).start()
         def later():
             """Починка отложена до сброса лимита: один будильник на это время, а не постоянные проверки."""
-            at = ears.brain.limits.get("five_hour_reset") or 0; wait = at - time.time() + 60
-            if 0 < wait < 6 * 3600 and not LIVE.get("later"): LIVE["later"] = t = threading.Timer(wait, lambda: (LIVE.pop("later", None), ears.state == "сон" and learn())); t.daemon = True; t.start()
+            at = repair.retry_at(ears.brain.limits); wait = at - time.time() + 60
+            if not 0 < wait < 8 * 86400: return
+            if LIVE.get("later") and LIVE.get("reset") != at: LIVE.pop("later").cancel()
+            LIVE["reset"] = at
+            if not LIVE.get("later"): LIVE["later"] = t = threading.Timer(wait, lambda: (LIVE.pop("later", None), ears.state == "сон" and learn())); t.daemon = True; t.start()
         def learn():                                    # после «отбой»: работа над ошибками, потом починка кода
             if WAIT.locked(): return
             with WAIT: FIXING.acquire()                       # починка из разговора ещё идёт: дождаться её. Пока это идёт, выключение тоже подождёт
@@ -114,7 +122,9 @@ def listen():
                 start, MARK[0] = MARK[0], LOG.tell(); lessons.learn(start); repair.write(SEEN, str(MARK[0])); threading.Thread(target=share.nightly, daemon=True).start()      # помощь автору: только с согласия и только во сне
                 with open(S.HERE + "/log.txt", encoding="utf-8", errors="replace") as f: f.seek(start); text = f.read()
                 new = False
-                for _ in range(8):                      # не всё вышло с первого раза - пробует ещё, другим способом
+                for n in range(8):                      # не всё вышло с первого раза - пробует ещё, другим способом
+                    if n and not ears.brain.refresh_limits(): break
+                    if n and (CLOSING.is_set() or ears.state != "сон"): break
                     ok = repair.repair(text, ears.brain.limits)
                     if ok is None: later(); break           # лимита мало: вернуться, когда сбросится
                     if ok and (CLOSING.is_set() or not LIVE["live"].apply()): new = True
@@ -158,7 +168,7 @@ def listen():
             if repair.read(told).strip() != v: repair.write(told, v); ui.put(("новость", W("Вышла версия {0}", v))); print("есть новая версия:", v, flush=True)
         def watch():
             if not S.ME.get("dev"): update.keep_base()
-            d = repair.json.loads(repair.read(repair.NEW) or "{}")
+            d = repair.pending()
             if d.get("update") == S.VERSION and not d.get("said"): d["said"] = True; repair.write(repair.NEW, repair.json.dumps(d)); ui.put(("новость", W("Обновился до версии {0}", S.VERSION)))
             while True:
                 try: news()
@@ -185,16 +195,20 @@ def listen():
                         if CLOSING.is_set(): drain(q); break
                         try: line.take(x, ears.hello.feed if ears.hello.on else ears.feed, at)      # идёт вопрос - слушает только line
                         except Exception as e:          # ошибка на одной фразе не должна лишать его слуха насовсем
-                            traceback.print_exc(); trips = [t for t in trips if time.time() - t < 60] + [time.time()]
-                            if len(trips) > 5: raise
+                            traceback.print_exc(); stumbled(trips, time.monotonic())
                             ears.recover(); ears.brain.crashed(e)
+            except Reopen:
+                print("сбой слуха, открываю микрофон заново", flush=True); drain(q); ears.lost_ear(); ears.recover()
+                with AUDIO: sd._terminate(); sd._initialize()
             except Moved:
                 print("микрофон сменился, слушаю новый", flush=True); drain(q); ears.lost_ear()
                 with AUDIO: sd._terminate(); sd._initialize()
             except (sd.PortAudioError, queue.Empty) as e:       # сразу после входа в Windows или после отключения наушников микрофона может не быть
                 print("микрофон недоступен, жду:", e, flush=True); ears.lost_ear(); nomic(ears); time.sleep(2 if LIVE.get("up") else 5); drain(q)
                 with AUDIO: sd._terminate(); sd._initialize()
-    except Exception as e: traceback.print_exc(); show("ошибка", W("Запуск не удался, подробности в log.txt"))
+    except Exception:
+        traceback.print_exc(); show("ошибка", W("Запуск не удался, подробности в log.txt"))
+        if not CLOSING.is_set(): ui.put(("fatal",))
 
 def bye():
     """Выключение. Если Claude как раз чинит код, окно прячется сразу, а починка доводится до конца."""
@@ -237,6 +251,7 @@ def pump():
         x = ui.get()
         if x[0] == "вернись": win.show(); tray.show()
         elif x[0] == "exit": bye()
+        elif x[0] == "fatal": app.exit(1)
         elif x[0] == "окошко":
             try: new_window(); x[2].append(1)
             except Exception: traceback.print_exc()
@@ -264,4 +279,4 @@ def new_window():
     if "ears" in LIVE: LIVE["ears"].pc.clear = win.clear
 timer = QtCore.QTimer(); timer.timeout.connect(pump); timer.start(40)
 for f in (voice, listen): threading.Thread(target=f, daemon=True).start()
-app.exec(); LOG.flush(); os._exit(0)
+code = app.exec(); LOG.flush(); os._exit(code)

@@ -35,6 +35,7 @@ class Live:
             for n in range(8):
                 self.quiet(); self.more = False                      # минута после последней жалобы: всё, что он успел сказать, чинится одним проходом
                 with self.busy:
+                    if n and not self.ears.brain.refresh_limits(): break
                     ok = not self.closing.is_set() and repair.repair(self.log(), self.ears.brain.limits, True)
                     if ok: self.apply()
                 if self.closing.is_set() or ok is None or not self.more and (not repair.waiting(True) or not ok and n > 3): break      # None - лимита мало, ждём сброса
@@ -50,7 +51,7 @@ class Live:
     restart = False                                                  # есть починка, которую на ходу не включить: перезапуск, когда уснёт
     def apply(self):
         """Включить починенные файлы. True - уже работают."""
-        files = json.loads(repair.read(repair.NEW) or "{}").get("files") or []
+        files = repair.pending().get("files") or []
         cold = [f for f in files if f[:-3] not in HOT]
         if "ui_window.py" in cold and self.redraw: cold.remove("ui_window.py"); fresh_ui = True      # окошко пересоздаётся на ходу, после остальных файлов
         else: fresh_ui = False
@@ -59,7 +60,7 @@ class Live:
         if not files: return False
         if set(files) != {"ui_window.py"} and not self.swap(): self.restart = True; return False
         if fresh_ui and not self.redraw(): self.restart = True; say("окошко на ходу не обновилось, включится после сна"); cold = ["ui_window.py"]
-        if not cold: d = json.loads(repair.read(repair.NEW) or "{}"); d["trial"] = False; repair.write(repair.NEW, json.dumps(d))
+        if not cold: d = repair.pending(); d["trial"] = False; repair.write(repair.NEW, json.dumps(d))
         self.last = (files, time.time())
         say("включил починку на лету:", ", ".join(files)); e = self.ears
         if e.state == "слушаю" and not e.speaking: e.idle = 0.0; e.show("слушаю", "Исправил. Попробуй ещё раз."); e.beep("ok")

@@ -13,7 +13,7 @@ def where():
 def run(args, wait=150):
     falls = []
     while True:
-        d = json.loads(repair.read(repair.NEW) or "{}")
+        d = repair.pending()
         if d.get("half"): repair.back("обновление оборвалось посередине"); log("сторож: обновление оборвалось, вернул прежнюю версию"); d = {}
         trial = d.get("trial")
         if os.path.exists(repair.ALIVE): os.remove(repair.ALIVE)

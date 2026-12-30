@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   if (mine.length >= 6) return say(429, { ok: false, why: "слишком часто" });
   hits.set(who, [...mine, now]); if (hits.size > 5000) hits.clear();
   const b = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 20).filter(x => x && KINDS.has(x.kind)).map(x => ({ kind: x.kind, text: clean(x.text, 400), helped: clean(x.helped, 300) })).filter(x => x.text.length > 8);
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 20).filter(x => x && KINDS.has(x.kind)).map(x => ({ id: typeof x.id === "string" && /^[0-9a-f]{32}$/.test(x.id) ? x.id : "", kind: x.kind, text: clean(x.text, 400), helped: clean(x.helped, 300) })).filter(x => x.text.length > 8);
   if (!items.length) return say(400, { ok: false, why: "пусто" });
   const version = clean(b.version, 12).replace(/[^\d.]/g, "");
 
@@ -25,11 +25,28 @@ export default async function handler(req, res) {
   };
   try {
     if ((await gh("")).private !== true) return say(503, { ok: false, why: "репозиторий открыт" });      // людям обещано, что карточки видит только автор
-    const open = await gh("/issues?labels=улучшение&state=all&per_page=100"); let fresh = 0, same = 0;
+    const seen = new Set(), numbered = items.some(x => x.id);
+    const pages = async (path, collect) => {
+      for (let page = 1; ; page++) {
+        const rows = await gh(path + (page === 1 ? "" : "&page=" + page));
+        for (const row of rows) {
+          if (collect) collect.push(row);
+          const id = /<!-- vidguknys:([0-9a-f]{32}) -->/.exec(row.body);
+          if (id) seen.add(id[1]);
+        }
+        if (!numbered || rows.length < 100) break;
+      }
+    };
+    const open = []; let fresh = 0, same = 0;
+    await pages("/issues?labels=улучшение&state=all&per_page=100", open);
+    if (numbered && open.some(i => i.comments !== 0)) await pages("/issues/comments?per_page=100");
     for (const x of items) {
+      if (x.id && seen.has(x.id)) continue;
+      const tag = x.id ? `\n\n<!-- vidguknys:${x.id} -->` : "";
+      if (x.id) seen.add(x.id);
       const old = open.find(i => alike(String(i.body).split("\n")[0], x.text));
-      if (old) { await gh(`/issues/${old.number}/comments`, { body: `**Ещё у одного.** Версия ${version}\n\n${x.text}${x.helped ? `\n\nПомогло: ${x.helped}` : ""}` }); same++; continue; }
-      const made = await gh("/issues", { title: x.text.length > 90 ? x.text.slice(0, 87) + "..." : x.text, labels: ["улучшение", x.kind], body: `${x.text}\n\n${x.helped ? `**Помогло:** ${x.helped}\n\n` : ""}Версия ${version}` });
+      if (old) { await gh(`/issues/${old.number}/comments`, { body: `**Ещё у одного.** Версия ${version}\n\n${x.text}${x.helped ? `\n\nПомогло: ${x.helped}` : ""}${tag}` }); same++; continue; }
+      const made = await gh("/issues", { title: x.text.length > 90 ? x.text.slice(0, 87) + "..." : x.text, labels: ["улучшение", x.kind], body: `${x.text}\n\n${x.helped ? `**Помогло:** ${x.helped}\n\n` : ""}Версия ${version}${tag}` });
       open.push(made); fresh++;
     }
     return say(200, { ok: true, fresh, same });

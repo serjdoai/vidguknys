@@ -23,6 +23,6 @@ def main(argv=None):
         me["autostart"] = not a.no_autostart
         if os.path.exists(M := os.path.join(os.path.dirname(F), "autostart.txt")): os.remove(M)      # выбрали заново: первый запуск применит
     if a.auto_update or a.no_auto_update: me["auto_update"] = a.auto_update
-    with open(F, "w", encoding="utf-8") as f: json.dump(me, f, ensure_ascii=False, indent=1)
+    import settings; settings.save_me(os.path.dirname(F), me)
     import labels; print(labels.L("Выбор сохранён", me["lang"]))
 if __name__ == "__main__": sys.stdout.reconfigure(encoding="utf-8"); main()

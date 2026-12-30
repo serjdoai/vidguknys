@@ -1,5 +1,6 @@
 # Надписи программы. В строке девять частей: русский|українська|english|español|français|deutsch|italiano|polski|português. {0}, {1} - подстановки
 # разговор
+Заменить текст в поле сообщения?|Замінити текст у полі повідомлення?|Replace the text in the message box?|¿Reemplazo el texto del mensaje?|Remplacer le texte du message ?|Den Text im Nachrichtenfeld ersetzen?|Sostituire il testo del messaggio?|Zastąpić tekst w polu wiadomości?|Substituir o texto da mensagem?
 Повтори, пожалуйста|Повтори, будь ласка|Say that again, please|Repítelo, por favor|Répète, s'il te plaît|Sag das bitte noch einmal|Ripeti, per favore|Powtórz, proszę|Repete, por favor
 Исправил. Попробуй ещё раз|Виправив. Спробуй ще раз|Fixed. Try it again|Arreglado. Prueba otra vez|C'est corrigé. Essaie encore|Behoben. Versuch es noch einmal|Corretto. Riprova|Naprawione. Spróbuj jeszcze raz|Corrigido. Tenta de novo
 Не получилось|Не вийшло|That didn't work|No ha funcionado|Ça n'a pas marché|Das hat nicht geklappt|Non ha funzionato|Nie udało się|Não funcionou
@@ -123,6 +124,10 @@ Windows MCP не поставился, проверь интернет и зап
 Запустить|Запустити|Start|Iniciar|Lancer|Starten|Avvia|Uruchom|Iniciar
 Остановить установку? В следующий раз она продолжит с этого места|Зупинити встановлення? Наступного разу воно продовжить із цього місця|Stop setup? Next time it will pick up from here|¿Detener la instalación? La próxima vez continuará desde aquí|Arrêter l'installation ? Elle reprendra ici la prochaine fois|Installation anhalten? Beim nächsten Mal geht es hier weiter|Fermare l'installazione? La prossima volta riprenderà da qui|Zatrzymać instalację? Następnym razem ruszy od tego miejsca|Parar a instalação? Da próxima vez continua daqui
 # проверка и загрузка
+Claude не ответил вовремя|Claude не відповів вчасно|Claude didn't respond in time|Claude no respondió a tiempo|Claude n'a pas répondu à temps|Claude hat nicht rechtzeitig geantwortet|Claude non ha risposto in tempo|Claude nie odpowiedział na czas|O Claude não respondeu a tempo
+Не удалось проверить вход в Claude|Не вдалося перевірити вхід у Claude|Couldn't check your Claude sign-in|No se pudo comprobar el inicio de sesión en Claude|Impossible de vérifier la connexion au compte Claude|Die Anmeldung bei Claude konnte nicht geprüft werden|Non è stato possibile verificare l'accesso a Claude|Nie udało się sprawdzić logowania do Claude|Não foi possível verificar o início de sessão no Claude
+Проверь подписку Claude|Перевір підписку Claude|Check your Claude subscription|Revisa tu suscripción a Claude|Vérifie ton abonnement Claude|Prüfe dein Claude-Abo|Controlla il tuo abbonamento Claude|Sprawdź subskrypcję Claude|Verifica a tua subscrição do Claude
+Не удалось получить ответ от Claude|Не вдалося отримати відповідь від Claude|Couldn't get a reply from Claude|No se pudo obtener una respuesta de Claude|Impossible d'obtenir une réponse de Claude|Keine Antwort von Claude erhalten|Impossibile ottenere una risposta da Claude|Nie udało się uzyskać odpowiedzi od Claude|Não foi possível obter uma resposta do Claude
 Распознавание речи|Розпізнавання мовлення|Speech recognition|Reconocimiento de voz|Reconnaissance vocale|Spracherkennung|Riconoscimento vocale|Rozpoznawanie mowy|Reconhecimento de voz
 Микрофон|Мікрофон|Microphone|Micrófono|Microphone|Mikrofon|Microfono|Mikrofon|Microfone
 Голос|Голос|Voice|Voz|Voix|Stimme|Voce|Głos|Voz

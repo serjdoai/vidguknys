@@ -161,6 +161,14 @@ def hush(pc, quiet):
     try: now = pc.level()[1]
     except Exception: now = not quiet
     if now != quiet: pc.media("mute")
+def pause_video(pc):
+    """«Останови видео»: клавиша паузы только когда слышно, что видео играет, иначе она его запустит. False - пусть смотрит Claude."""
+    try:
+        loud = pc.chatter() or []
+        music = any(e == "spotify.exe" and not t.lower().startswith("spotify") for _, t, e in pc.windows())      # играет и музыка: клавиша могла бы остановить её
+        if music or not any(e in BROWSERS or e == pc.active()[1] for e in loud): return False
+    except Exception as e: print("    видео:", e, flush=True); return False
+    pc.media("play"); return ""
 def already(pc, exe):
     """Браузер просят открыть, а его окно уже есть: вперёд его, новое не заводить. False - окна нет."""
     if exe not in BROWSERS: return False
@@ -261,10 +269,16 @@ def _match(text, pc, topic=None):
         return lambda: pc.post(d) or ""
     m = f(r"(?:листай |пролистай |прокрути |листни )(?:еще )?(?:(один|два|три|четыре|пять|\w+) )?пост(?:а|ов)?(?: ниже| вниз)?")
     if m and (m[1] or "один") in (P := {"один":1,"два":2,"три":3,"четыре":4,"пять":5}): return (lambda: pc.post(P[m[1] or "один"]) or "") if X.search((pc.title() or ("", ""))[1]) else None
+    tab = f(r"(?:включи|открой|покажи|перейди на|перейди в|переключись на|переключи на|зайди в) (?:мне )?(?:на )?вкладку (.+)")
+    if tab and len(tab[1].split()) <= 4 and not re.search(r"(^| )(следующ\w+|предыдущ\w+|прошл\w+|соседн\w+|нов\w+|перв\w+|втор\w+|треть\w+|четверт\w+|последн\w+|внизу|сверху|слева|справа|и|потом)( |$)", tab[1]):
+        return lambda: False if pc.go("tab:" + tab[1]) is False else ""      # вкладка по названию: сразу, без Claude; нет такой - False
+    if f(r"(останови|стоп|поставь на паузу) (?:это |эту )?(?:видео|видос|ролик)"): return lambda: pause_video(pc)
     if pc.is_browser():
-        bare = f(r"(?:закрой|закрыть)(?: (это|его|ее))?"); turn = f(r"(?:листай |пролистай |включи |покажи |открой |давай |теперь |еще )*(следующ\w+|предыдущ\w+|прошл\w+) (?:картинк\w+|фото\w*|изображени\w+|снимок)(?: (?:в |этого |этом )*пост\w*)?")
+        if f(r"(сверни|убери) (?:это |эту )?(?:видео|видос|ролик)"): return lambda: pc.press("esc") or ""      # развёрнутое видео сворачивает esc
+        bare = f(r"(?:закрой|закрыть)(?: (это|его|ее))?"); turn = f(r"(?:листай |пролистай |включи |покажи |открой |верни |давай |теперь |еще )*(следующ\w+|предыдущ\w+|прошл\w+|попередн\w+|наступн\w+|назад на|назад до) (?:картинк\w+|фото\w*|изображени\w+|снимок)(?: (?:в |этого |этом )*пост\w*)?")
+        turn = turn or f(r"(previous|next) (?:photo|picture|image)")
         if (bare or turn) and VIEW.search(str(pc.address() or "")):      # на странице открыта картинка, видео или история: речь о ней, а не о вкладке и не о браузере
-            k = "esc" if bare else "left" if turn[1][0] == "п" else "right"; return lambda: pc.press(k) or ""
+            k = "esc" if bare else "left" if turn[1].startswith(("п", "назад", "previous")) else "right"; return lambda: pc.press(k) or ""
         if turn or bare and not bare[1]: return None             # что именно закрыть или листать, не видно: посмотрит Claude. Весь браузер от одного «закрой» не закрываем
         if f(r"(?:закрой|закрыть|убери|выйди из|сверни) (?:эту |эти |его |ее |все |просмотр )*(?:истори\w*|сторис\w*|стори|stories|story|фото|фотографию|картинку|изображение)"): return lambda: pc.press("esc") or ""
         m = f(r"(?:листай |включи |покажи |открой |давай |теперь |его |ее |еще )*(следующ\w+|дальше|предыдущ\w+|прошл\w+) (?:его |ее )?(?:истори\w+|сторис\w*|стори)")
@@ -291,7 +305,8 @@ def _match(text, pc, topic=None):
             return (lambda: pc.combo("ctrl", "w") or "") if known_exact(q) else None
         if q in ("", "это", "его", "окно") and act != "focus" or q and mt.window(q, pc.windows()): return lambda: pc.win(act, q) and "" or ""
     w = t.split()
-    if len(w) <= 5 and not set(w) & {"не","ни","not","видео","ролик","ролике","трек","спотифай","микрофон"}:            # «громче его сделай», «сделай чуть потише»
+    if len(w) <= 5 and set(w) <= {"сделай","сделать","давай","клод","пожалуйста","его","ее","мне","звук","музыку","громкость","чуть","чуток","немного","слегка","еще","можешь","можно","а","ну","и","так","вот","теперь","звука","компьютер","ноутбук","тише","потише","громче","погромче"}:
+        if sum(x in ("тише","потише","громче","погромче") for x in w) != 1: return None            # «громче его сделай», «сделай чуть потише»
         if {"громче","погромче"} & set(w): return lambda: pc.volume(+10) or "Громче."
         if {"тише","потише"} & set(w): return lambda: pc.volume(-10) or "Тише."
     m = f(r"закрой (?:гугл )?(\w+)")

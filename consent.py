@@ -35,7 +35,7 @@ _VERB = {"send": _any("насилай|насылай|надсылай|отпра
          "boot": _any("перезагружай|перезагрузи|перезапускай|перезапусти|перезавантажуй|перезавантаж|restart it|restart|reboot it|reboot|reinícialo|reinicialo|reinicia|redémarre le|redemarre le|redémarre|redemarre|starte ihn neu|starte neu|neu starten|neustarten|riavvialo|riavvia|uruchom ponownie|zrestartuj|reinicia o"),
          "nap": _any("усыпляй|усыпи|присипляй|приспи|put it to sleep|suspéndelo|suspendelo|suspende|mets le en veille|mets en veille|versetze ihn in den ruhezustand|sospendilo|sospendi|uśpij go|uspij go|uśpij|uspij|suspende o")}
 _THING = _any("его|ее|их|ему|ей|им|это|сообщение|уже|сейчас|можешь|його|її|йому|їй|це|повідомлення|вже|зараз|компьютер|комп’ютер|комп|ноутбук|computer|the computer|el ordenador|l’ordinateur|den computer|il computer|komputer|o computador|it|this|that|the message|now|him|her|them")      # только после глагола: «так, это...» - начало другой фразы
-_KIND = _any("пожалуйста|спасибо|будь ласка|дякую|please|thanks|thank you|por favor|bitte|prosze|merci|grazie")
+_KIND = _any("пожалуйста|спасибо|спасибо за это|спасибо большое|большое спасибо|будь ласка|дякую|дякую за це|дуже дякую|щиро дякую|будь добр|будь добра|можешь|можеш|в целом|в цілому|все верно|все правильно|все вірно|please|thanks|thank you|por favor|bitte|prosze|merci|grazie")
 _SURE = _any("точно|верно|правильно|вірно|можешь|можеш|можно|можна|конечно")
 _HEAD = _any("ну|клод|claude|же|ж|вот|от|кажу ж")
 _SAID = rf"(?:{_any('я')} )?(?:{_any('ж|же|тебе|тобі|уже|вже')} )*{_any('кажу|говорю|сказал|сказала|сказав|повторяю|повторюю')}(?: {_any('ж|же|тебе|тобі|уже|вже')})*|i (?:already )?(?:said|say|told you)"
@@ -65,7 +65,7 @@ def verdict(t, q="Отправить"):
     if insists(f): return True
     if NOT.search(f): return (t, False) if _EDIT.search(f) or _STYLE.search(f) or n > 5 else False
     if _STYLE.search(f): return (t, False)
-    verb = "|".join(_VERB[k] for k in sorted(kinds(q))); yes = rf"(?:{_yes(tuple(S.LANGS))})(?: {_SURE})*|(?:{verb})(?: {_THING})*"
+    verb = "|".join(_VERB[k] for k in sorted(kinds(q))); yes = rf"(?:{_yes(tuple(S.LANGS))})(?: {_SURE})*|(?:{verb})(?: {_THING})*"; yes += rf"|{_any('можешь|можеш|можно|можна')} (?:{_KIND} )*{_any('отправить|отправлять|надіслати|надсилати|відправити|відправляти')}(?: {_THING})*" if "send" in kinds(q) else ""
     if n <= 9 and f.split()[-1] not in ("ну", "вот", "от") and re.fullmatch(rf"(?:(?:{yes}|{_SAID}|{_HEAD}|{_KIND}) )+", f + " ") and re.search(rf"(?:^| )(?:{yes})(?: |$)", f): return True
     return (t, False) if n > 1 and (_EDIT.search(f) or _BUT.search(f)) else None
 def named(t, q="Отправить"):
@@ -73,7 +73,9 @@ def named(t, q="Отправить"):
     return verdict(t, q) is True and bool(re.search(rf"(?:^| )(?:{'|'.join(_VERB[k] for k in sorted(kinds(q)))}|делай|роби|do it)(?: |$)", flat(t)))
 def says_wipe(t):
     """Просит стереть набранное. «Не удаляй» - не просит."""
-    f = flat(t); return bool(re.search(r"\b(?:удали|сотри|убери|очисти|стереть|удалить|видали|зитри|прибери|очисть|erase|delete|remove)\b", f)) and not re.search(r"\b(?:не|don t|dont|not|never) (?:\S+ )?(?:удал|сотри|стир|убер|убир|очи[сщ]|стереть|видал|зитр|стерт|прибер|erase|delete|remove)", f)
+    return bool(re.fullmatch(r"(?:(?:нет|ни|no|пожалуйста|будь ласка|please) )*(?:удали|сотри|убери|очисти|стереть|удалить|видали|зитри|прибери|очисть|erase|delete|remove)"
+                             r"(?: (?:все|усе|ето|етот|ети|его|це|цей|його|набранное|написанное|набране|написане|сообщение|повидомлення|черновик|чернетку|текст|it|all|everything|the message|the draft)){0,2}"
+                             r"(?: (?:пожалуйста|будь ласка|please))?(?: (?:и|а|потом|затем|потим|тоди)(?: (?!.*\b(?:только|тилки|лише|лишь|кроме|крим|остав|залиш|последн|останн|перв|перш|слово|слова|not|only|last|except)\w*)\S+){1,8})?", flat(t)))      # «удали сообщение и усни»
 def says_send(t):
     """«Отправь» отдельной просьбой: согласие на то, что уже набрано и видно на экране. Одно «да» здесь ни о чём не говорит."""
     f = flat(t); return verdict(t) is True and bool(re.search(rf"\b{_VERB['send']}\b", f))
@@ -112,7 +114,15 @@ def judge(heard, q="Отправить", mask=None, lang=None):
 # ---------------------------------------------------------------- что без спроса нельзя
 
 ASK = re.compile(r"отправ|надісл|удал|видал|купить|купи|оплат|заказать|опублик|поделит|подписат|отписат|подтверд|позвон|выйти из|установить|разреш|заверш\w* работ|завершення робот|перезагруз|перезавантаж|(?:выключ|вимкн)\w* комп|"
-                 r"\bshut ?down\b|^\W*(?:restart|reboot)\W*$|\b(send|delete|remove|buy|pay|checkout|order now|place order|publish|post|share|follow|unfollow|subscribe|submit|confirm|call|log ?out|sign ?out|install|allow|enviar|eliminar|comprar|pagar)\b", re.I)
+                 r"\bshut ?down\b|^\W*(?:restart|reboot)\W*$|\b(send|delete|remove|buy|pay|checkout|order now|place order|publish|post|share|follow|unfollow|subscribe|submit|confirm|call|log ?out|sign ?out|install|allow|enviar|eliminar|comprar|pagar)\b|"
+                 r"відправ|надсилати|сплатити|заплатити|замовити|підтвердити|придбати|опублікувати|поділитися|підписатися|відписатися|зателефонувати|вийти з|встановити|дозволити|стерти|"
+                 r"\b(?:заплатить|заказати|стереть|оформить заказ|оформити замовлення|purchase|place an order|order(?=\W*$)|pay now|unsubscribe|uninstall|erase|"
+                 r"borrar|quitar|hacer (?:el )?pedido|realizar (?:el )?pedido|pedir|confirmar|publicar|compartir|suscribirse|llamar|cerrar sesión|instalar|permitir|reiniciar|apagar|"
+                 r"envoyer|supprimer|effacer|acheter|payer|commander|confirmer|publier|partager|abonner|appeler|déconnexion|déconnecter|installer|autoriser|redémarrer|éteindre|"
+                 r"senden|absenden|löschen|entfernen|kaufen|bezahlen|zahlen|bestellen|bestätigen|veröffentlichen|teilen|abonnieren|anrufen|abmelden|installieren|zulassen|herunterfahren|neu starten|"
+                 r"invia|inviare|elimina|eliminare|cancella|rimuovi|compra|acquista|acquistare|paga|pagare|ordina|ordinare|conferma|confermare|pubblica|condividi|iscriviti|chiama|disconnetti|installa|consenti|riavvia|spegni|"
+                 r"wyślij|usuń|skasuj|kup|zapłać|opłać|zamów|złóż zamówienie|potwierdź|opublikuj|udostępnij|subskrybuj|zadzwoń|wyloguj|zainstaluj|zezwól|uruchom ponownie|wyłącz komputer|"
+                 r"excluir|remover|encomendar|fazer pedido|finalizar (?:pedido|compra)|partilhar|assinar|subscrever|desligar|terminar sessão)\b", re.I)
 # В окнах администратора спрашиваем шире и на всех языках: кнопка там удаляет программы, форматирует диски, выключает защиту
 GRAVE = re.compile(r"удал|видал|стереть|стерти|сн[ея]сти|очист|очищ|деинстал|деінстал|форматир|форматув|сброс|скин[уь]|скидання|отключ|выключ|вимкн|вимик|купить|купити|придбат|"
                    r"delet|remov|uninst|\berase|\bwipe|\bformat\b|\bclean|\bclear\b|\breset\b|disabl|turn off|switch off|\bbuy\b|purchas|"
@@ -121,7 +131,7 @@ GRAVE = re.compile(r"удал|видал|стереть|стерти|сн[ея]�
 POWER = re.compile(r"shutdown|(?:stop|restart)-computer|setsuspendstate|powrprof|psshutdown|\blogoff\b|exitwindows|win32shutdown|win32_operatingsystem\b.*\b(?:reboot|invoke)|\bpowercfg\b.*\bhibernate|standby", re.I | re.S)      # выключение, перезагрузка и сон компьютера: только direct.py, по прямой просьбе и после «да»
 UNDOABLE = re.compile(r"надпис|текст|клип|кусок|фрагмент|переход|эффект|шкал|дорожк|таймлайн|timeline|clip|caption", re.I)      # внутри монтажа это отменяется Ctrl+Z
 SEARCH = re.compile(r"file ?name|имя файла|ім.я файлу|nombre de archivo|search|поиск|найти|пошук|buscar|адрес|address|url|what do you want|что хотите", re.I)
-SENDS = re.compile(r"\bsend|отправ|надісл|відправ|enviar|самол[её]т|plane|submit|publish|опублик|tweet|твитнуть|\bpost\b|стрелк\w* вверх|галочк|\benter\b|➤|✓|безымян|без названия|неизвест", re.I)      # кнопки, которые могут отправить набранное
+SENDS = re.compile(r"\bsend|отправ|надісл|відправ|enviar|\b(?:envoyer|absenden|invia|inviare|wyślij|publier|publicar|pubblica|opublikuj|veröffentlichen|опублікувати)\b|самол[её]т|plane|submit|publish|опублик|tweet|твитнуть|\bpost\b|стрелк\w* вверх|галочк|\benter\b|➤|✓|безымян|без названия|неизвест", re.I)      # кнопки, которые могут отправить набранное
 WRITE = re.compile(r"messag|сообщени|повідомл|mensaje|comment|коммент|reply|ответ|tweet|post", re.I)
 
 # Эти команды только показывают информацию, их можно без вопросов. Всё остальное - с твоего «да».
@@ -253,6 +263,11 @@ class Consent:
         if d["xy"]: return abs(y - d["xy"][1]) < 60 and x > d["xy"][0] + 40
         try: l, t, r, b = self.pc.rect(); return y > b - 130 and x > (l + r) / 2
         except Exception: return True
+    @staticmethod
+    def button_risk(name, d):
+        # «Удалить отправленные» нельзя превратить в вопрос «Отправить?».
+        send = d and SENDS.search(name) and not ASK.search(SENDS.sub("", name))
+        return f"Нажать «{name[:60]}»", bool(send)
     def risk_click(self, x, y):
         g = self.goal if self.goal and self.goal["xy"] == (x, y) else None; d = self.draft() or self.left()
         if g is None:
@@ -264,7 +279,7 @@ class Consent:
             real = self.ask_pc("button", x, y); real = real if real and len(real) < 80 and real != name else None
             for name, kind in ((name, kind), *(((real, "кнопка"),) if real else ())):
                 short = len(name.split()) < 4 and ASK.match(name.strip())
-                if ASK.search(name) and (kind not in ("поле", "строка", "вкладка") or short and kind != "поле"): return f"Нажать «{name[:60]}»", bool(d and SENDS.search(name))
+                if ASK.search(name) and (kind not in ("поле", "строка", "вкладка") or short and kind != "поле"): return self.button_risk(name, d)
                 if d and kind not in ("поле", "строка", "вкладка") and (SENDS.search(name) or not name and (kind or self.beside(d, x, y))): return "Нажать " + (f"«{name[:60]}»" if name else "кнопку рядом с текстом"), True
             return None
         if kind == "поле" and not (SENDS.search(what) or ASK.search(what)) or kind == "поле" and re.search(r"поле|field|input", what, re.I): return None      # клик в поле перед набором
@@ -281,7 +296,7 @@ class Consent:
         if last != "enter" or self.addr: return None
         h, app, title = self.place(); d = self.draft(); field = next((e["name"] for e in focus if e["kind"] == "поле"), None); fresh = self.h.items is not self.stale
         if app == "telegram.exe" and getattr(self, "tg_ok", False) and title and " @ " not in title: return None      # чат закрыт: отправлять некуда, это выбор в поиске
-        if ASK.search(live): return f"Нажать «{live[:60]}»", False
+        if ASK.search(live): return self.button_risk(live, d)
         if app in S.EDITORS and re.search(r"удал|видал|delete|remove", title): return f"Подтвердить в окне «{title[:60]}»", False
         if k == "enter" and self.note_page() and not WRITE.search(field or live): return None
         if self.quiet_at and self.quiet_at == (h or -1) and k == "enter" and self.calm_field(d, app, title): return None
@@ -361,6 +376,7 @@ class Consent:
                     show = show or "Поле прочитать не могу, сверить не с чем"; full = " ".join(text.replace("«", "").replace("»", "").split())
                     say = f"Отправить «{full if len(full) <= 220 else full[:200].rsplit(' ', 1)[0] + '…'}»" + (f", {where}" if where else "") + "?"
         w, self.word = self.word, None
+        if w and r0[0].startswith("Нажать") and (act[0] == "key" or ASK.search(SENDS.sub("", r0[0]))): w = None      # «отправь» не разрешает второе действие на кнопке
         if d and text and not show and w and time.time() - w["t"] < 120 and w["at"] == at and w["url"] == mark[0] and flat(w["text"]) == flat(text) and " ".join(w["text"].split()) == text and w["sure"]() is True: print("    согласие уже дано словами «отправь»", flush=True)
         else:
             r = self.confirm(q + "?", show, say)

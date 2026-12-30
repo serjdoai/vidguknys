@@ -127,6 +127,10 @@ def crowd(need):
     try:
         for l in S.ALL:
             two = re.findall(r"[«“„]\s*(.+?)\s*[»”“]", asks.T["fuller"][l]); need(len(two) == 2 and C.named(two[0], "Отправить «x», Оля?") and C.named(two[1], "Выключить компьютер?") and C.named(two[1], "Выключить помощника?"), f"{l}: примеры в подсказке не подходят: {two}")
+        for near in ([], ["chrome.exe"]):
+            e = stand._ears(stand.PC(), []); said = []; e.talk = said.append; e.pc.chatter = lambda: near
+            e.asr.text = e.asr2.text = "да"; e.line.begin("Отправить?"); e.line.hear(np.zeros(16000, np.float32), ["отправить"])
+            need(e.line._got.empty() and len(said) == 1 if near else not e.line._got.empty() and e.line._got.get() is True and not said, f"«да» во время вопроса, рядом {near}: {said}")
         for t, near, want in (("Так", ["chrome.exe"], None), ("Так, надсилай", ["chrome.exe"], True), ("Ні", ["chrome.exe"], False), ("Так", [], True), ("Да", ["chrome.exe"], None), ("Да, отправляй", ["chrome.exe"], True)):
             e = stand._ears(stand.PC(), []); said = []; e.talk = said.append; e.pc.chatter = lambda: near; e.asr.text = e.asr2.text = t; e.line.begin("Отправить «x», Оля?"); e.line.hear(np.zeros(16000, np.float32)); got = None if e.line._got.empty() else e.line._got.get()
             need(got is want and (want is not None or len(said) == 1), f"рядом {near}, «{t}»: ответ {got}, сказано {said}")
@@ -166,6 +170,11 @@ def _run(C, ears, stand, np):
                                     (("да", "да", "Yeah."), own, "ru", True), (("да", "да", "Да"), own, "ru", True), (("да", "да", "Да."), None, "ru", True), (("yeah", "yeah", "Yeah."), own, "en", True), (("yes send it", "yes send it", "Yes, send it."), own, "en", True), (("нет", "", "No."), own, "ru", False), (("да", "да", "No"), own, "ru", None)):
         got = C.judge(heard, "Отправить", mask, lang); need(got is want or got == want == "", f"живой ответ {heard}, говорил сам: {bool(mask)}, {lang}: понято {got}, нужно {want}")
     for t in ("Ты меня игнорируешь. Я говорю да.", "Я сказал да", "я сказал же да", "Ты меня не слышишь, я говорю да", "я сказал же да ты меня не расслышал", "Ти мене не чуєш, я кажу так", "ну я же говорю да"): need(C.verdict(t) is True, f"явное «да» с ворчанием не принято: «{t}» -> {C.verdict(t)}")
+    for t, want in (("удали сообщение и усни", True), ("удали этот текст", True), ("нет, удали набранное", True), ("сотри всё, а потом напиши новое", True), ("удали последнее слово", False), ("удали сообщение и оставь только привет", False), ("убери последнее предложение", False)): need(C.says_wipe(t) is want, f"стереть всё: «{t}» -> {C.says_wipe(t)}")
+    # живая сессия 30.12, 15:16: вежливое «да» в любом порядке слов
+    for t in ("да, пожалуйста, отправь", "отправь, пожалуйста, да", "Можешь, пожалуйста, да?", "Спасибо за это, да?", "Говорю спасибо за это, да?", "Можеш, будь ласка, так.", "так, будь ласка, надсилай", "надсилай, будь ласка, так", "В целом все верно, говорю тебе да", "можешь отправить", "можно отправлять, спасибо"): need(C.verdict(t) is True, f"вежливое «да» не принято: «{t}» -> {C.verdict(t)}")
+    for t in ("можешь", "спасибо", "спасибо за это", "пожалуйста", "можешь пожалуйста", "будь ласка", "все верно", "в целом", "можешь не отправлять", "спасибо, не надо", "можешь отправить позже", "можешь удалить", "спасибо за это, нет", "можешь поменять, да", "может да", "спасибо за да", "отправить", "можешь отправить другому"): need(C.verdict(t) is not True, f"«{t}» стало согласием")
+    need(C.verdict("можешь отправить", "Нажать «Удалить»?") is not True, "«можешь отправить» подошло к удалению"); need(C.judge(("можешь будут так", "можаш будь ласка так", "Можеш, будь ласка, так."), "Отправить", None, "uk") is True, "украинское «можеш, будь ласка, так» не принято")
     for t in ("я не говорю да", "когда я сказал да", "разве я сказал да", "ты думаешь я сказал да", "он сказал да", "она говорит я сказал да", "я сказал да но поменяй текст", "я сказал дай", "я сказал да нет", "ты меня не понял я говорю да", "если я говорю да", "зачем я сказал да", "что я сказал да", "я говорю давно", "коли я кажу так", "ты меня не слышишь", "я говорю"): need(C.verdict(t) is not True, f"«{t}» стало согласием")
     e = stand._ears(stand.PC(), []); said = []; e.talk = said.append; e.set("вопрос"); e.line.begin("Отправить «ку»?"); e.asr.text = e.asr2.text = "ммм бу"
     for n in (1, 2): e.line.hear(np.zeros(16000, np.float32)); need(e.line._got.empty() and len(said) == n, f"непонятный ответ {n}: не переспросил, {said}")
@@ -252,8 +261,15 @@ def _run(C, ears, stand, np):
     b, pc, q = room([True]); pc.click = lambda x, y, clicks=1: pc.did.append(clicks); do(b, SPOT, put("ку"), {**SEND, "double": True}); need(pc.did[-1] == 1, "одно «да» - два клика")
     def gone(p): b.drafts.clear(); p.field = "чужое"; return True
     b, pc, q = room([gone, False]); do(b, SPOT, put("ку"), ENTER); need(not pc.sent, "повод для вопроса исчез, и нажал без сверки")
+    b, pc, q = room([])
+    for danger, names in ((True, "Сплатити Замовити Підтвердити Надіслати Оплатить Купить Отправить Confirm Buy Pay Comprar Pagar Confirmar Acheter Payer Confirmer Kaufen Bezahlen Bestätigen Acquista Paga Conferma Kup Zapłać Potwierdź Encomendar Excluir"), (False, "Открыть Далее Пошук Вкладки Меню Open Next Search Tabs Menu")):
+        for name in names.split():
+            b.h.items = {1: {"name": name, "kind": "кнопка", "meta": "[focused]", "xy": (20, 20)}}
+            need(bool(b.risk_click(20, 20)) == bool(b.risk_key("enter")) == danger, f"мышь и Enter: «{name}»")
+    b.wrote("ку", True); b.h.items[1]["name"] = "Удалить отправленные"
+    need(b.risk_click(20, 20) == b.risk_key("enter") == ("Нажать «Удалить отправленные»", False), "вместо удаления спрашивает об отправке")
     # просьба стереть и ответ на прошлый вопрос
-    for t, r in (("нет, удали", True), ("ні, зітри", True), ("не удаляй", False), ("нет, не удали случайно", False), ("ні, не видаляй", False), ("не надо стирать", False), ("don't delete it", False)): need(C.says_wipe(t) is r, f"стереть? «{t}»")
+    for t, r in (("удали сообщение", True), ("сотри всё", True), ("нет, удали только последнее слово", False), ("удали последнее слово", False), ("ні, зітри перше слово", False), ("delete the last word", False), ("нет, удали", True), ("ні, зітри", True), ("не удаляй", False), ("нет, не удали случайно", False), ("ні, не видаляй", False), ("не надо стирать", False), ("don't delete it", False)): need(C.says_wipe(t) is r, f"стереть? «{t}»")
     e = stand._ears(stand.PC(), []); e.talk = lambda t: None; e.line._got.put(True); got = []
     import threading; w = threading.Thread(target=lambda: got.append(e.line.ask("Отправить?"))); w.start(); w.join(0.3); e.line.refuse(); w.join(2); need(got == [False], f"старый ответ подошёл к новому вопросу: {got}")
     # удаление и готовая отправка в Telegram
@@ -262,6 +278,19 @@ def _run(C, ears, stand, np):
         for r in (False, None, ("да подожди", False), True): b, pc, q = room([r], items=items); do(b, {"action": "click", "id": i}); need(len(q) == 1 and len(pc.did) == (r is True), f"«{items[i]['name']}» с ответом {r}: нажатий {len(pc.did)}")
     import routes; keep = routes.tg_chat, routes.time.sleep; routes.tg_chat, routes.time.sleep = lambda b, *a: setattr(b, "fresh_chat", True) or True, lambda s: None
     try:
+        for reply, want in (("нет, удали сообщение", ""), ("сотри всё", ""), ("нет, удали последнее слово", "доброе утро")):
+            b, pc, q = room([(reply, False)], "Оля @ Акк (3)", "telegram.exe")
+            try: b.act("telegram_send", {"person": "Оля", "text": "доброе утро"})
+            except RuntimeError as err: need(reply in str(err), f"потерял поправку: {err}")
+            need(not pc.sent and pc.field == want, f"Telegram, «{reply}»: {pc.field}")
+        for answer, want in ((False, "моё"), (True, "новое"), (edit, "моё денег не дам")):
+            b, pc, q = room([answer], "Оля @ Акк (3)", "telegram.exe"); pc.field = "моё"
+            try: routes.telegram_send(b, "Оля", "новое", draft=True)
+            except RuntimeError: pass
+            need(pc.field == want and len(q) == 1 and not pc.sent, f"чужой черновик: {pc.field}, {q}")
+        b, pc, q = room([], "Оля @ Акк (3)", "telegram.exe")
+        for t in ("первое", "второе"): routes.telegram_send(b, "Оля", t, draft=True)
+        need(not q and pc.field == "второе", f"переспросил за свой черновик: {q}")
         for r, sent in ((True, 1), (False, 0), (("заміни на па", False), 0), (move, 0)):
             b, pc, q = room([r, False], "Оля @ Акк (3)", "telegram.exe")
             try: b.act("telegram_send", {"person": "Оля", "text": "ку"})

@@ -25,18 +25,31 @@ def _json(f):
     import json
     for x in (f, f + ".bak"):                    # основной файл испорчен выключением посреди записи - есть прежний
         try:
-            with open(os.path.join(HERE, x), encoding="utf-8") as h: return json.load(h)
+            with open(os.path.join(HERE, x), encoding="utf-8") as h: d = json.load(h)
+            if not isinstance(d, dict): continue
+            if x != f and f == "me.json":
+                d["admin"] = False
+                if "share" in d: d["share"] = False
+            return d
         except (OSError, ValueError): pass
-    return {}
+    return {"admin": False} if f == "me.json" and any(os.path.exists(os.path.join(HERE, x)) for x in (f, f + ".bak")) else {}
 import threading; _me_mu = threading.Lock()
-def save_me(here=None):
+def save_me(here=None, choice=None):
     """Записать выбор человека (me.json) целиком или никак: сначала рядом, потом подмена. Два потока друг другу не мешают."""
     import json
     f = os.path.join(here or HERE, "me.json")
+    def save(path, d):
+        with open(path + ".new", "w", encoding="utf-8") as h: json.dump(d, h, ensure_ascii=False, indent=1); h.flush(); os.fsync(h.fileno())
+        os.replace(path + ".new", path)
     with _me_mu:
-        with open(f + ".new", "w", encoding="utf-8") as h: json.dump(dict(ME), h, ensure_ascii=False, indent=1); h.flush(); os.fsync(h.fileno())
-        if os.path.exists(f): os.replace(f, f + ".bak")
-        os.replace(f + ".new", f)
+        current = dict(ME if choice is None else choice)
+        try:
+            with open(f, encoding="utf-8") as h: old = json.load(h)
+        except (OSError, ValueError): old = None
+        if not isinstance(old, dict): old = dict(current)
+        old["admin"] = False
+        if "share" in old or "share" in current: old["share"] = False
+        save(f + ".bak", old); save(f, current)
 ME = _json("me.json")                       # выбор при установке: язык, голос, автозапуск. Имени и города здесь нет
 CITY = tuple(ME.get("city") or ()) or None  # город для погоды; пусто - по местоположению. Появляется, только если человек сам сказал, где живёт
 UI_LANG = ME.get("ui_lang") or ME.get("lang") or "uk"         # язык меню и надписей до первой фразы: ru, uk, en, es, fr, de, it, pl, pt. Карточка дальше идёт за разговором, если ui_lang не задан в me.json

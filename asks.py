@@ -2,7 +2,7 @@
 Главное правило: что именно произойдёт (действие, текст, чат, файл, папка, программа, кнопка, команда), на карточке видно всегда.
 Рамка вопроса переводится, суть - никогда не выбрасывается. Незнакомый вопрос показывается целиком, как есть."""
 import re
-import settings as S
+import settings as S, labels
 ORDER = ("ru", "uk", "en", "es", "fr", "de", "it", "pl", "pt")
 class Own(str):
     """Готовый вопрос: показать и сказать как есть, больше не переводить."""
@@ -46,11 +46,13 @@ cmd|Команда: {0}|Команда: {0}|Command: {0}|Comando: {0}|Commande :
 cut|Весь текст показать не могу: в нём {0} знаков. Здесь только начало и конец|Весь текст показати не можу: у ньому {0} знаків. Тут лише початок і кінець|I can't show the whole text: it has {0} characters. Here are only the beginning and the end|No puedo mostrar todo el texto: tiene {0} caracteres. Aquí solo están el principio y el final|Je ne peux pas afficher tout le texte : il compte {0} caractères. Voici seulement le début et la fin|Ich kann nicht den ganzen Text zeigen: Er hat {0} Zeichen. Hier stehen nur Anfang und Ende|Non posso mostrare tutto il testo: ha {0} caratteri. Qui ci sono solo l'inizio e la fine|Nie mogę pokazać całego tekstu: ma {0} znaków. Tu są tylko początek i koniec|Não consigo mostrar o texto todo: tem {0} caracteres. Aqui estão só o início e o fim
 say_cut|Текст длинный, на карточке не весь.|Текст довгий, на картці не весь.|The text is long, the card doesn't show all of it.|El texto es largo, la tarjeta no lo muestra entero.|Le texte est long, la carte n'affiche pas tout.|Der Text ist lang, die Karte zeigt nicht alles.|Il testo è lungo, la scheda non lo mostra tutto.|Tekst jest długi, karta nie pokazuje całości.|O texto é longo, o cartão não mostra tudo."""
 T = {r[0]: dict(zip(ORDER, r[1:], strict=True)) for r in (l.split("|") for l in _T.splitlines())}
+T["replace"] = labels.WORDS["Заменить текст в поле сообщения?"]
 MOST = 2600                                                 # больше знаков за время вопроса не прочитать, даже с прокруткой
 def lang_of(l): return l if l in ORDER else S.HOME if S.HOME in ORDER else "uk"
 def fill(k, l, *a): return re.sub(r"\{(\d)\}", lambda m: a[int(m[1])], T[k][l])      # не format: в самом тексте бывают фигурные скобки
 def parse(q):
     """(вид вопроса, суть по частям). Не узнал - вся фраза и есть суть."""
+    if q == T["replace"]["ru"]: return "replace", ()
     for k, rx in KIND:
         if m := re.fullmatch(rx, q.strip(), re.S): return k, m.groups()
     return "other", (q.strip(),)

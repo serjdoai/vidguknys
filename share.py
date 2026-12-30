@@ -1,7 +1,7 @@
 """Помощь автору. Одно согласие при установке (share в me.json), дальше само, во сне. Без согласия не уходит ничего. Выключить голосом: «не делись с автором».
 Уходят только слова: что было не так и что помогло, и номер версии программы. Код, переписка, имена, звук и снимки не уходят. Есть сомнение, личное ли это, - не уходит.
 Карточки видит только автор: приёмник (папка receiver) работает лишь с закрытым репозиторием. Адреса нет - копится здесь, не больше KEEP штук, и молчит. Самопочинка этот файл менять не может."""
-import hashlib, json, os, re, sys, threading, urllib.request
+import hashlib, json, os, re, sys, threading, urllib.request, uuid
 import lessons, release, repair, settings as S, update
 SENT, OUT = repair.P("backup", "shared.json"), repair.P("backup", "outbox.json")
 KEEP, PACK = 60, 20
@@ -11,7 +11,7 @@ mark = lambda x: hashlib.sha256((x["text"] + x["helped"]).encode()).hexdigest()[
 def _load(f):
     try: d = json.loads(repair.read(f) or "[]"); return d if isinstance(d, list) else []
     except ValueError: return []
-def _save(f, d): os.makedirs(os.path.dirname(f), exist_ok=True); repair.write(f, json.dumps(d, ensure_ascii=False))
+def _save(f, d): os.makedirs(os.path.dirname(f), exist_ok=True); repair.atomic(f, json.dumps(d, ensure_ascii=False))
 # слова с большой буквы и латиницей, которые точно не имена: программы и части интерфейса
 KNOWN = set("хозяин хозяина хозяину хозяином клод claude code windows spotify telegram instagram youtube google chrome edge firefox opera brave discord twitch notion gmail twitter capcut photoshop excel word powerpoint blender steam whatsapp viber netflix github figma microsoft enter esc tab ctrl alt shift space backspace home end pageup pagedown delete ok html url gif emoji powershell mcp json python cpu ram usb pdf mp3 mp4 png jpg click dblclick point hover type key scroll window volume screen screenshot wait do open app site search liked send play pause next draft done true false id what say here clear times telegram_send telegram_open instagram_send open_app open_url click_at find_files move_file remember weather bug create min max restore close focus move".split())
 PRIVATE = re.compile(r"\b(?:мам|пап(?!к)|брат(?!ь)|сестр|жен[аеуы]|муж|сын|доч|дочк|друг(?!о|и[емх]|ую|ая)|подруг|начальник|шеф|босс|коллег|врач|доктор|болезн|болит|диагноз|лекарств|деньг|зарплат|долг(?!о)|кредит|карт[аыу] \w*банк|банк|адрес\w* (?:дома|проживания)|живёт|живет|паспорт|телефон|номер\w* |пароль|парол|чоловік|дружин|подруж|лікар|гроші|мати|батьк)\w*", re.I)
@@ -71,7 +71,12 @@ def nightly():
         return
     with _mu:
         try:
-            box = _load(OUT); have = {mark(x) for x in box}; box = (box + [x for x in items() if mark(x) not in have])[-KEEP:]; on() and _save(OUT, box); url = where()
+            sent = set(_load(SENT)); box = [x for x in _load(OUT) if mark(x) not in sent]; have = {mark(x) for x in box}
+            box = (box + [x for x in items() if mark(x) not in have])[:KEEP]
+            for x in box:
+                if not re.fullmatch("[0-9a-f]{32}", str(x.get("id"))): x["id"] = uuid.uuid4().hex
+            if not on(): return
+            _save(OUT, box); url = where()
             while box and url and on():
                 send(box[:PACK], url); _save(SENT, sorted(set(_load(SENT)) | {mark(x) for x in box[:PACK]})[-2000:]); print(f"помощь автору: отправил {len(box[:PACK])}", flush=True); box = box[PACK:]; on() and _save(OUT, box)
         except Exception as e: print("помощь автору: не вышло, попробую в другой раз,", type(e).__name__, str(e)[:120], flush=True)

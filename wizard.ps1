@@ -243,15 +243,35 @@ function Page-Admin {
     }
 }
 function Admin-Off { Start-Process "$PSScriptRoot\venv\Scripts\python.exe" "setup_me.py --admin off" -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -Wait }
-function Ask-Login { $script:W.LoginFile = [IO.Path]::GetTempFileName(); $p = Start-Process (Claude-Path) "auth status" -PassThru -WindowStyle Hidden -RedirectStandardOutput $script:W.LoginFile; [void]$p.Handle; $script:W.Look = $p }
+function Ask-Login { $script:W.LoginFile = [IO.Path]::GetTempFileName(); $p = Start-Process (Claude-Path) "auth status" -PassThru -WindowStyle Hidden -RedirectStandardOutput $script:W.LoginFile; [void]$p.Handle; $script:W.Look = $p; $script:W.LoginWatch = [Diagnostics.Stopwatch]::StartNew() }
 function Logged-In {
-    # $true, $false или $null - ещё спрашиваем. Ответ Claude содержит почту человека, поэтому файл сразу стирается
-    $x = $script:W; if (-not $x.Look) { try { Ask-Login } catch { return $false } }; if (-not $x.Look.HasExited) { return $null }
-    $t = try { [IO.File]::ReadAllText($x.LoginFile) } catch { "" }; Remove-Item -LiteralPath $x.LoginFile -Force -ErrorAction SilentlyContinue; $x.Look = $null; $t -match '"loggedIn"\s*:\s*true'
+    # $null - ещё спрашиваем. Ответ содержит почту, поэтому файл сразу стирается
+    $x = $script:W
+    try {
+        if (-not $x.Look) { Ask-Login }
+        if (-not $x.Look.HasExited) {
+            if ($x.LoginWatch.Elapsed.TotalSeconds -lt 20) { return $null }
+            Clear-Login; return "unknown"
+        }
+        $r = ([IO.File]::ReadAllText($x.LoginFile) | ConvertFrom-Json).loggedIn
+        Clear-Login; if ($r -is [bool]) { return $r }
+    } catch { Clear-Login }
+    "unknown"
+}
+function Clear-Login {
+    $x = $script:W
+    if ($x.Look -and -not $x.Look.HasExited) { try { $x.Look.Kill(); [void]$x.Look.WaitForExit(1000) } catch { } }
+    if ($x.LoginFile) { Remove-Item -LiteralPath $x.LoginFile -Force -ErrorAction SilentlyContinue }
+    $x.Look = $x.LoginFile = $null
+}
+function Page-Unknown {
+    Page "unknown" $true; $x = $script:W; $l = $script:Answer.Lang; Spin $false; $x.Head.Text = Say "Не удалось проверить вход в Claude" $l; Line "Text" (Say "Простые команды работают и без него" $l)
+    Offer "Back" (Say "Позже" $l) { Page-Done }
+    Offer "Next" (Say "Попробовать ещё раз" $l) { Page-Login }
 }
 function Page-Login {
     Page "check" $true; $x = $script:W; $l = $script:Answer.Lang; Spin $true; $x.Head.Text = Say "Проверяю, что всё работает" $l; Line "Text" ""; $x.Next.Visibility = "Collapsed"; $x.Signed = $false
-    $x.OnTick = { $r = Logged-In; if ($null -eq $r) { return }; if ($r) { $script:W.Signed = $true; Page-Done } else { Page-Enter } }
+    $x.OnTick = { $r = Logged-In; if ($null -eq $r) { return }; if ($r -is [string]) { Page-Unknown } elseif ($r) { $script:W.Signed = $true; Page-Done } else { Page-Enter } }
 }
 function Page-Enter {
     Page "login" $true; $x = $script:W; $l = $script:Answer.Lang; Spin $false; $x.Window.TaskbarItemInfo.ProgressState = "Paused"; $x.Head.Text = Say "Осталось войти в Claude" $l; Line "Text" (Say "Откроется браузер. Войди в свой аккаунт, а я сам замечу и продолжу" $l)
@@ -260,17 +280,17 @@ function Page-Enter {
         $x = $script:W; $l = $script:Answer.Lang; try { $x.Run = Start-Process (Claude-Path) "auth login" -PassThru -WindowStyle Hidden } catch { }
         $x.Next.IsEnabled = $false; $x.Next.Content = Say "Жду, пока ты войдёшь" $l; Spin $true; $x.Ticks = 0
         Offer "Help" (Say "Не получается? Попробовать по-другому" $l) { try { if ($script:W.Run -and -not $script:W.Run.HasExited) { Stop-Process -Id $script:W.Run.Id -Force }; $script:W.Run = Start-Process (Claude-Path) "auth login" -PassThru } catch { } }
-        $x.OnTick = { $x = $script:W; $x.Ticks++; if (-not $x.Look -and $x.Ticks % 6) { return }; if (Logged-In) { $x.Signed = $true; [void]$x.Window.Activate(); Page-Done } }
+        $x.OnTick = { $x = $script:W; $x.Ticks++; if (-not $x.Look -and $x.Ticks % 6) { return }; $r = Logged-In; if ($r -is [string]) { Page-Unknown } elseif ($r) { $x.Signed = $true; [void]$x.Window.Activate(); Page-Done } }
     }
 }
 function Page-Done {
-    Page "done" $true; $x = $script:W; $l = $script:Answer.Lang; Spin $true; $x.Window.TaskbarItemInfo.ProgressState = "None"; $x.Head.Text = Say "Всё готово" $l; Line "Text" (Say "Через несколько секунд внизу экрана появится шар. Он сам покажет, как с ним говорить" $l)
-    $say = @((Read-Log) -split "\r?\n" | Where-Object { $_.StartsWith("[!] ") } | ForEach-Object { $_.Substring(4) -replace " \([\d.,]+ s\)$", "" }); if (-not $x.Signed) { $say += Say "Пока ты не вошёл в Claude, работают только простые команды" $l }; Line "Notes" ($say -join "`n")
+    $unknown = $script:W.Page -eq "unknown"; Clear-Login; Page "done" $true; $x = $script:W; $l = $script:Answer.Lang; Spin $true; $x.Window.TaskbarItemInfo.ProgressState = "None"; $x.Head.Text = Say "Всё готово" $l; Line "Text" (Say "Через несколько секунд внизу экрана появится шар. Он сам покажет, как с ним говорить" $l)
+    $say = @((Read-Log) -split "\r?\n" | Where-Object { $_.StartsWith("[!] ") } | ForEach-Object { $_.Substring(4) -replace " \([\d.,]+ s\)$", "" }); if ($unknown) { $say += Say "Простые команды работают и без него" $l } elseif (-not $x.Signed) { $say += Say "Пока ты не вошёл в Claude, работают только простые команды" $l }; Line "Notes" ($say -join "`n")
     Offer "Next" (Say "Запустить" $l) { Start-Process "$env:SystemRoot\System32\cmd.exe" "/c `"`"$PSScriptRoot\2-start.bat`"`"" -WorkingDirectory $PSScriptRoot -WindowStyle Hidden; $script:W.Window.Close() }
 }
 function Open-Window {
     # Вернёт $false, если окно не открылось (нет графики): тогда install.ps1 спросит строками
-    try { New-Wizard (Windows-Lang); [void]$script:W.Window.ShowDialog(); if ($script:W.Clock) { $script:W.Clock.Stop() }; $true } catch { [IO.File]::WriteAllText("$PSScriptRoot\install-errors.txt", "$_ $($_.InvocationInfo.PositionMessage)"); $false }
+    try { New-Wizard (Windows-Lang); [void]$script:W.Window.ShowDialog(); Clear-Login; if ($script:W.Clock) { $script:W.Clock.Stop() }; $true } catch { [IO.File]::WriteAllText("$PSScriptRoot\install-errors.txt", "$_ $($_.InvocationInfo.PositionMessage)"); $false }
 }
 function Ask-Four {
     # Те же вопросы строками, когда окно не открылось. Вернёт ответы; язык не выбран - украинский

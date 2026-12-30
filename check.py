@@ -1,5 +1,5 @@
 """Проверка по частям на языке человека. Результат пишет в check.txt: без текста с экрана и без личного."""
-import contextlib, platform, re, sys, time, traceback, types
+import contextlib, json, platform, re, subprocess, sys, time, traceback, types
 import settings as S
 from labels import L
 T = lambda k, *a: L(k, S.HOME, *a)
@@ -40,12 +40,27 @@ def hands():
     h = Hands(); h.start(); h.look(); h.p.kill(); return T("работают")
 def claude():
     import queue; from brain import Brain; from hands import Hands
-    q = queue.Queue(); b = Brain(None, Hands(), None, q.put); b.start(); b.say("Проверка связи. Ответь ровно двумя буквами: OK")
-    try: r = q.get(timeout=60)
-    except queue.Empty: r = "нет ответа"
-    b.stop()
-    if not re.search(r"\b(?:ok|ок)\b", r.lower()): print(r[:300], file=out); LOGIN.append(1); raise Told(T("вход в Claude ещё не сделан"))
-    return T("отвечает")
+    def simple(why):
+        WARN.add("Claude Code"); return T(why) + ". " + T("Простые команды работают и без него")
+    exe = Brain.exe()
+    if not exe: raise Told(T("нет Claude Code"))
+    try:
+        p = subprocess.run([exe, "auth", "status"], capture_output=True, timeout=20, creationflags=0x08000000)
+        if Brain.trouble_kind(p.stderr.decode("utf-8", "replace")) == "network": return simple("Нет связи с Claude. Проверь интернет")
+        signed = json.loads(p.stdout).get("loggedIn")
+    except subprocess.TimeoutExpired: return simple("Claude не ответил вовремя")
+    except (OSError, ValueError, AttributeError): signed = None
+    if signed is False: LOGIN.append(1); raise Told(T("вход в Claude ещё не сделан"))
+    if signed is not True: return simple("Не удалось проверить вход в Claude")
+    q = queue.Queue(); b = Brain(None, Hands(), None, q.put); b.trouble = lambda t: t      # сам установщик решает, когда предлагать вход
+    try:
+        b.say("Проверка связи. Ответь ровно двумя буквами: OK")
+        r = q.get(timeout=60)
+    except queue.Empty: return simple("Claude не ответил вовремя")
+    finally: b.stop(); b.http.shutdown()
+    if re.fullmatch(r"\s*(?:ok|ок)[.!]?\s*", r, re.I): return T("отвечает")
+    kind = Brain.trouble_kind(r)
+    return simple({"network": "Нет связи с Claude. Проверь интернет", "limit": "Лимит Claude закончился", "plan": "Проверь подписку Claude", "login": "Не удалось проверить вход в Claude"}.get(kind, "Не удалось получить ответ от Claude"))
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8"); out = open(S.HERE + "/check.txt", "w", encoding="utf-8")
     def say(*a): print(*a, flush=True); print(*a, file=out, flush=True)
