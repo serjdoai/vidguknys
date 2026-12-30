@@ -47,6 +47,7 @@ def items():
     for l in repair.read(repair.FIX).splitlines():          # починено здесь: на что жаловались и что изменилось
         m = re.match(r"- [\d.]+ [\d:]+ (?:\((?:Хозяин|сам)\) )?(.+?) \[готово (\d\d\.\d\d \d\d:\d\d)\]", l)
         if m and "Сбой в коде" not in l and "Программа упала" not in l and "[повтор" not in l: out.append({"kind": "починка", "text": m[1], "helped": "; ".join(did.get(m[2], []))})
+        elif "[нужен Claude в чате" in l and (m := re.match(r"- [\d.]+ [\d:]+ (?:\((?:Хозяин|сам)\) )?(.+?) \[", l)): out.append({"kind": "починка", "text": m[1], "helped": ""})      # сама исправить не может: пусть узнает автор
     old = set(_load(SENT)); seen = set(); new = []
     for x in out:
         x = {"kind": x["kind"], "text": bare(x["text"])[:400], "helped": bare(x["helped"])[:300]}; h = mark(x)

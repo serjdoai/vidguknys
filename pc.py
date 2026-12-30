@@ -112,7 +112,7 @@ class PC(Touch):
             h, name = hit
         p = ctypes.c_void_p(h); exe = self.exe_of(h)
         if what in ("min", "max", "restore", "focus") and self.up(h): admin.win(what, h); return name
-        if what == "close" and exe in BROWSERS and q.strip() and not re.search(r"окно|браузер|хром|chrom|edge|firefox|opera|brave", q, re.I):
+        if what == "close" and exe in BROWSERS and not re.search(r"окно|браузер|хром|chrom|edge|firefox|opera|brave", q, re.I):
             raise RuntimeError("это вкладка, а не программа: закрой её key ctrl+w. Всплывшее на странице (история, фото, меню) закрывает key esc. Весь браузер - window close хром, только если Хозяин назвал браузер")
         if what == "close" and exe == "capcut.exe": threading.Thread(target=self._close_all, args=(exe,), daemon=True).start()      # закрываешь проект - открывается стартовое окно
         elif what == "close": self.shut(h)
@@ -321,7 +321,7 @@ class PC(Touch):
             for i in range(n.value):
                 one = c.of(s, 4, i); pid, peak = ctypes.c_uint32(), ctypes.c_float()
                 c.call(c.ask(one, "BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), 14, (V,), ctypes.byref(pid)); c.call(c.ask(one, "C02216F6-8C67-4B5B-9D00-D008E73E0064"), 3, (V,), ctypes.byref(peak))
-                if peak.value > 0.004 and pid.value not in (0, os.getpid()) and (e := program(pid.value)) != "spotify.exe": loud.append(e)
+                if peak.value > 0.004 and pid.value not in (0, os.getpid()) and (e := program(pid.value)) not in ("spotify.exe", "audiodg.exe"): loud.append(e)      # audiodg - звуковая служба самой Windows, а не видео
             return loud
     def level(self):
         """(системная громкость 0..100, выключен ли звук) - только чтение, через Core Audio самой Windows."""

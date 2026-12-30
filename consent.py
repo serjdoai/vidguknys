@@ -43,6 +43,13 @@ _EDIT = re.compile(rf"\b(?:{_any('замени|поменяй|исправь|и�
                    r"|спраш|переспр|пита[йт]|перепит|\basking\b")
 _STYLE = re.compile(rf"\b(?:{_any('короче|покороче|коротше|скорочено|скороти|сократи|длиннее|довше|подробнее|детальніше|докладніше|теплее|потеплее|тепліше|мягче|помягче|м’якше|вежливее|повежливее|ввічливіше|чемніше|официальнее|официально|официальный|офіційніше|офіційно|формальнее|формальніше|деловой|діловіше|проще|попроще|простіше|веселее|веселіше|дружелюбнее|дружніше|приязніше|строже|суворіше|по другому|по іншому|інакше|иначе|shorter|shorten|briefer|longer|warmer|softer|nicer|kinder|politer|more polite|formal|friendlier|simpler|rephrase|reword|más corto|más breve|más largo|más cálido|más cariñoso|más formal|más amable|más sencillo|plus court|plus long|plus chaleureux|plus doux|plus formel|plus poli|plus simple|kürzer|länger|wärmer|herzlicher|freundlicher|höflicher|förmlicher|formeller|einfacher|più breve|più corto|più lungo|più caldo|più caloroso|più formale|più gentile|più semplice|krócej|krótszy|dłużej|cieplej|cieplejszy|grzeczniej|uprzejmiej|formalnie|formalniej|prościej|mais curto|mais breve|mais longo|mais caloroso|mais carinhoso|mais formal|mais simpático|mais educado|mais simples')})\b")      # «коротше», «тепліше»: переписать, показать и спросить снова. Согласием это не бывает никогда
 _BUT = re.compile(r"\S (?:но|але|but|только|тилки|лише|only) \S")      # «да, но со смайликом»
+_FOREIGN = re.compile(r"(?:(?:yeah|yep|yup|yes|ok|okay|sure) ?)+")      # чем модели чаще всего записывают шум и чужой звук
+_DEAF = re.compile(rf"\bти (?:меня |мене )?(?:{_any('опять|снова|знову|же|ж|вообще')} )*не {_any('слышишь|слышал|слышала|услышал|услышала|расслышал|расслышала|чуєш|чув|чула|почув|почула|розчув|розчула')}(?: (?:меня|мене))?\b")
+_DOUBT = re.compile(rf"\b{_any('когда|если|разве|зачем|почему|что|чтобы|чтоб|как|будто|думаешь|кто|он|она|они|то|или|коли|якщо|хіба|чому|навіщо|що|щоб|як|наче|думаєш|хто|він|вона|вони|чи|або|говорит|пишет|ответил|ответила|каже|пише|відповів|відповіла')}\b")
+def insists(f):
+    """«Ты меня игнорируешь, я говорю да»: ворчит, но прямо повторяет своё «да». Только в конце фразы, только от первого лица, без вопроса, сомнения и чужих слов."""
+    f = " ".join(_DEAF.sub(" ", f).split())
+    return len(f.split()) <= 9 and not (NOT.search(f) or _EDIT.search(f) or _STYLE.search(f) or _BUT.search(f) or _DOUBT.search(f)) and bool(re.fullmatch(rf"(?:\S+ ){{0,4}}я (?:{_any('ж|же|тебе|тобі|уже|вже')} )*{_any('кажу|говорю|сказал|сказала|сказав|повторяю|повторюю')}(?: {_any('ж|же|тебе|тобі|уже|вже')})* (?:да|так)", f))
 def kinds(q):
     """Какие глаголы отвечают на этот вопрос: «да, удали» на «Отправить?» - не согласие."""
     for n, r in (("open", "открывать"), ("open", "включить доступ"), ("send", "отправить"), ("do", "перенести"), ("off", "выключить (?:компьютер|помощника)"), ("boot", "перезагрузить компьютер"), ("nap", "усыпить компьютер")):
@@ -55,6 +62,7 @@ def verdict(t, q="Отправить"):
     """True - согласие: только целиком разрешённая фраза. False - отказ или «подожди». (текст, False) - сказал, что сделать вместо. None - непонятно, переспросить."""
     f = flat(t); n = len(f.split())
     if not f: return None
+    if insists(f): return True
     if NOT.search(f): return (t, False) if _EDIT.search(f) or _STYLE.search(f) or n > 5 else False
     if _STYLE.search(f): return (t, False)
     verb = "|".join(_VERB[k] for k in sorted(kinds(q))); yes = rf"(?:{_yes(tuple(S.LANGS))})(?: {_SURE})*|(?:{verb})(?: {_THING})*"
@@ -70,8 +78,8 @@ def says_send(t):
     """«Отправь» отдельной просьбой: согласие на то, что уже набрано и видно на экране. Одно «да» здесь ни о чём не говорит."""
     f = flat(t); return verdict(t) is True and bool(re.search(rf"\b{_VERB['send']}\b", f))
 
-def judge(heard, q="Отправить", mask=None):
-    """Один ответ, услышанный несколькими моделями. True - только если никто не услышал другого; "" - это был не ответ. mask - слова, которые в этот миг говорил сам помощник."""
+def judge(heard, q="Отправить", mask=None, lang=None):
+    """Один ответ, услышанный несколькими моделями. True - только если никто не услышал другого; "" - это был не ответ. mask - слова, которые в этот миг говорил сам помощник, lang - язык разговора."""
     own = [flat(x) for x in mask or () if flat(x)]; V = []; shaky = False
     for t in heard:
         f = " ".join(w for w in flat(t).split() if not own or w not in own and not difflib.get_close_matches(w, [o for o in own if len(o) > 3], 1, 0.75)) if own else flat(t)
@@ -83,6 +91,9 @@ def judge(heard, q="Отправить", mask=None):
     lead = verdict(heard[-1], q) if len(heard) > 2 and not mask and foreign(heard[-1]) else None      # ответ не по-русски и не по-английски: главная - вторая модель
     if lead is False or isinstance(lead, tuple): return lead
     yes = [f for f, v in V if v is True]; no = any(v is False for _, v in V); more = next((v for _, v in reversed(V) if isinstance(v, tuple)), None)
+    if yes and not no and not more:
+        if mask and any(not flat(t) for t in heard[:2]): return ""                   # говорит сам, а одна из двух главных моделей не расслышала ничего: 30.12 так «yeah» из чужого звука отправило сообщение. Настоящее «да» слышат обе
+        if lang not in (None, "en") and all(_FOREIGN.fullmatch(f) for f in yes): return "" if mask else None      # разговор не по-английски, а «да» услышано только английское: не верим
     if yes and (no or more or shaky): return None                                    # одна модель услышала «да», другая - нет
     if no: return False
     if more: return more
@@ -319,7 +330,7 @@ class Consent:
         p, self.taken = self.taken, None; k = act[1] if act[0] == "key" else ""; d = p and p["d"]
         if d and (d in self.drafts or d is self.loose): self.drafts = [x for x in self.drafts if x is not d]; self.gone = d
         if k in ("enter", "esc", "ctrl+l", "ctrl+w"): self.loose = None
-        self.addr = k == "ctrl+l" and bool(self.pc.is_browser()) or self.addr and k in ("ctrl+a", "backspace", "left", "right", "home", "end")
+        self.addr = k in ("ctrl+l", "ctrl+t") and bool(self.pc.is_browser()) or self.addr and k in ("ctrl+a", "backspace", "left", "right", "home", "end")
         if act[0] == "click" or k in ("tab", "shift+tab", "ctrl+tab", "ctrl+shift+tab", "enter", "esc", "ctrl+w", "ctrl+t", "ctrl+n", "alt+left", "alt+right", "f5"): self.stale = self.h.items; self.quiet_at = 0
         self.tabbed = k in ("tab", "shift+tab") or self.tabbed and bool(k) and k != "esc"
     def in_field(self, d, act):

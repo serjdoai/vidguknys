@@ -65,7 +65,7 @@ class Line:
         self.first = onnx_asr.load_model(FIRST, quantization="int8", sess_options=calm()); self.first.recognize(np.zeros(RATE, np.float32), sample_rate=RATE)
         self.short = onnx_asr.load_model(SHORT, quantization="int8", sess_options=calm()); self.short.recognize(np.zeros(RATE, np.float32), sample_rate=RATE)
         self.third = Second(); self.vad = VAD(); self.mu = threading.RLock(); self.one = threading.Lock(); self.pool = concurrent.futures.ThreadPoolExecutor(3)
-        self._got = queue.Queue(); self.on = False; self.q = "Отправить"; self.asked = False; self.voice = []; self.out = []; self.tape = collections.deque(maxlen=400)
+        self._got = queue.Queue(); self.on = False; self.q = "Отправить"; self.asked = False; self.tries = 0; self.voice = []; self.out = []; self.tape = collections.deque(maxlen=400)
         self.rest = np.zeros(0, np.float32); self._clean()
         # что делать вокруг ответа: показать вопрос, сказать вслух, замолчать, выполнить побочную просьбу, записать поправку. Ответ «да» отсюда не приходит
         self.lang = lambda: S.HOME; self.show = lambda q: None; self.talk = lambda t: None; self.hush = lambda: None; self.side = lambda said: False; self.stop = lambda: None; self.sleep = lambda: None; self.retell = lambda a: ""; self.level = lambda v: None; self.kept = lambda a, t: None; self.closed = lambda: None
@@ -81,7 +81,7 @@ class Line:
     def begin(self, q):
         with self.mu:                                           # ответ на прошлый вопрос, который ещё разбирается, дождёмся и выбросим
             while not self._got.empty(): self._got.get()
-            self.asked = False; self.q = q; self._clean(); self.vad.reset(); self.born = time.monotonic(); self.rest = np.zeros(0, np.float32); self.on = True
+            self.asked = False; self.tries = 0; self.q = q; self._clean(); self.vad.reset(); self.born = time.monotonic(); self.rest = np.zeros(0, np.float32); self.on = True
     def ask(self, q, show="", say=None):
         """Спросить и дождаться ответа: True, False, (слова, False) или None - не ответил. Вопросы идут по одному: ответ на один не достанется другому."""
         with self.one: return self._ask(q, show, say)
@@ -93,7 +93,7 @@ class Line:
             self._safe(self.talk, say)      # говорим и слушаем одновременно. Суть вопроса на карточке целиком: переводит её asks.py, починка туда не достаёт
             try: r = self._got.get(timeout=asks.time_for(max(card, say, key=len)))
             except queue.Empty: r = None
-            if r is None and self.asked and time.monotonic() - self.asked < 25:      # переспросил под конец: дать время ответить
+            while r is None and self.asked and time.monotonic() - self.asked < 25:      # переспросил под конец: дать время ответить
                 try: r = self._got.get(timeout=20)
                 except queue.Empty: r = None
             return r
@@ -101,7 +101,7 @@ class Line:
             with self.mu: self.on = False; self._clean(); held, self.held = self.held, None
             if held: self._safe(held[0], *held[1])               # что показывали другие, пока шёл вопрос
             self._safe(self.hush); self._safe(self.closed)
-    held = None
+    held = None; TRIES = 2                                       # сколько раз переспросить, прежде чем отказаться
     def screen(self, show):
         """Показ на карточке. Пока вопрос открыт, на ней только он: чужой ответ не может закрыть его, иначе «да» прозвучит о том, чего уже не видно."""
         def go(s, t=""):
@@ -169,7 +169,7 @@ class Line:
     def hear(self, a, own=None, same=0.0):
         """Одна фраза, сказанная в ответ. own - слова, которые в этот миг говорила сама программа, same - насколько звук похож на её голос."""
         if own and same >= 0.8: return                          # это она сама из колонок, а не Хозяин
-        heard, ok = self.listen(a); v = consent.judge(heard, self.q, own); said = [consent.flat(t) for t in heard]
+        heard, ok = self.listen(a); v = consent.judge(heard, self.q, own, self._safe(self.lang)); said = [consent.flat(t) for t in heard]
         if v == "": return
         print(f"    услышал ответ: {' / '.join(heard)}" + (" (пока говорил сам)" if own else ""), flush=True); self._safe(self.kept, a, heard[-1] or heard[0])
         halt = any(STOP.fullmatch(t) for t in said)
@@ -183,11 +183,11 @@ class Line:
             return
         if v is True and not own and not any(consent.named(t, self.q) for t in heard) and self._safe(self.others):      # рядом звучит видео, а услышано одно «так»: это мог сказать и человек в ролике
             print("    рядом звучит", self.chat, "- одного «да» мало", flush=True)
-            if self.asked: self._got.put((heard[-1] or heard[0], False)); return
-            self.asked = time.monotonic(); self._safe(self.hush); self._safe(self.talk, asks.Own(asks.T["fuller"][asks.lang_of(self._safe(self.lang))])); return
+            if self.tries >= self.TRIES: self._got.put((heard[-1] or heard[0], False)); return
+            self.tries += 1; self.asked = time.monotonic(); self._safe(self.hush); self._safe(self.talk, asks.Own(asks.T["fuller"][asks.lang_of(self._safe(self.lang))])); return
         if v is None:
-            if self.asked: self._got.put((heard[-1] or heard[0], False)); return      # и второй раз непонятно: слова получит Claude, нажатия не будет
-            self.asked = time.monotonic(); self._safe(self.hush); self._safe(self.talk, asks.again(self._safe(self.lang))); return
+            if self.tries >= self.TRIES: self._got.put((heard[-1] or heard[0], False)); return      # переспросил дважды, и всё непонятно: слова получит Claude, нажатия не будет
+            self.tries += 1; self.asked = time.monotonic(); self._safe(self.hush); self._safe(self.talk, asks.again(self._safe(self.lang))); return
         if isinstance(v, tuple): v = (str((not own and self._safe(self.retell, a)) or v[0]), False)
         self._got.put(v)
     # --- «отправь» отдельной просьбой

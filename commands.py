@@ -142,6 +142,7 @@ def ask_weather(t, topic):
     if not w or len(w) > 9 or any(x not in ABOUT and x not in WHEN and x not in FILL_W for x in w) or len(day) > 1: return None
     return (day or ["сегодня"])[0] if about or topic == "погода" and day else None
 
+VIEW = re.compile(r"/(?:photo|video)/\d|/photo/?\?|[?&](?:photo|fbid|story_fbid|lightbox|modal)=|#imgrc|/stories/|instagram\.com/(?:[\w.]+/)?p/", re.I)      # адрес, когда поверх страницы открыт просмотр
 BROWSERS = ("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe")
 X = re.compile(r" / x\b|on x:|twitter", re.I)
 STEP = re.compile(r"(?:(?:включи|покажи|давай) )?(следующ(?:ий|ая|ее|ую)|предыдущ(?:ий|ая|ее|ую))")
@@ -232,11 +233,12 @@ def _match(text, pc, topic=None):
     t = re.sub(r"^(открой|покажи) (?:the |my )?(downloads|documents|desktop)$", lambda m: m[1] + " " + {"downloads": "загрузки", "documents": "документы", "desktop": "рабочий стол"}[m[2]], t)
     m = f(r"(?:открой|покажи)(?: мне| мои| мою| папку)* (загрузки|документы|рабочий стол)(?: на (?:компьютере|ноутбуке|диске [cс]))?")
     if m and (p := pc.local(m[1])): return lambda: pc.open(p) or ""
-    m = f(r"(?:открой|запусти|включи|зайди в) (?:мне )?(?:гугл )?(\w+)")
+    mine = r"(?:(?:мне|мени|мой|мою|мое|мий|моя|свой|свою|свое|мій|моє) )*"      # «открой мне мой телеграм»: эти слова программу не меняют
+    m = f(r"(?:открой|запусти|включи|зайди в) " + mine + r"(?:гугл )?(\w+)")
     if m: w = known_app(m[1])
     if m and w in S.APPS: return lambda: launch(pc, w)
     if m and w in S.SITES: return lambda: pc.site(S.SITES[w]) or f"Открываю {w}."
-    prog = f(r"(?:открой|запусти|включи|покажи) (?:мне )?(?:(программу|програму|приложение|застосунок|додаток|окно) )?(.+)")
+    prog = f(r"(?:открой|запусти|включи|покажи) " + mine + r"(?:(программу|програму|приложение|застосунок|додаток|окно) )?(.+)")
     if prog and len(prog[2].split()) <= 4 and not re.search(r"(^| )(и|а потом)( |$)", prog[2]):      # программу назвали: открытую - сразу вперёд, закрытую - запустить
         import match as mt
         name = prog[2]; app = known_app(name)
@@ -260,6 +262,10 @@ def _match(text, pc, topic=None):
     m = f(r"(?:листай |пролистай |прокрути |листни )(?:еще )?(?:(один|два|три|четыре|пять|\w+) )?пост(?:а|ов)?(?: ниже| вниз)?")
     if m and (m[1] or "один") in (P := {"один":1,"два":2,"три":3,"четыре":4,"пять":5}): return (lambda: pc.post(P[m[1] or "один"]) or "") if X.search((pc.title() or ("", ""))[1]) else None
     if pc.is_browser():
+        bare = f(r"(?:закрой|закрыть)(?: (это|его|ее))?"); turn = f(r"(?:листай |пролистай |включи |покажи |открой |давай |теперь |еще )*(следующ\w+|предыдущ\w+|прошл\w+) (?:картинк\w+|фото\w*|изображени\w+|снимок)(?: (?:в |этого |этом )*пост\w*)?")
+        if (bare or turn) and VIEW.search(str(pc.address() or "")):      # на странице открыта картинка, видео или история: речь о ней, а не о вкладке и не о браузере
+            k = "esc" if bare else "left" if turn[1][0] == "п" else "right"; return lambda: pc.press(k) or ""
+        if turn or bare and not bare[1]: return None             # что именно закрыть или листать, не видно: посмотрит Claude. Весь браузер от одного «закрой» не закрываем
         if f(r"(?:закрой|закрыть|убери|выйди из|сверни) (?:эту |эти |его |ее |все |просмотр )*(?:истори\w*|сторис\w*|стори|stories|story|фото|фотографию|картинку|изображение)"): return lambda: pc.press("esc") or ""
         m = f(r"(?:листай |включи |покажи |открой |давай |теперь |его |ее |еще )*(следующ\w+|дальше|предыдущ\w+|прошл\w+) (?:его |ее )?(?:истори\w+|сторис\w*|стори)")
         if m and re.search(r"instagram|инстаграм", (pc.title() or ("", ""))[1], re.I): k = "right" if m[1][0] in "сд" else "left"; return lambda: pc.press(k) or ""

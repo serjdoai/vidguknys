@@ -48,7 +48,8 @@ OPEN_END = (r"\b(включи|включил|включить|открой|от�
             r"про|без|під|над|перед|при|їй|йому|мій|свою|який|які|де|куди|треба|потрібно|"
             r"и|а|но|или|не|в|во|на|с|к|по|из|для|у|от|до|что|который|которая|которые|которых|которым|если|когда|потому|как|типа|ей|ему|им|еще|the|a|to|in|on|and|for|open|find|send|play)$")
 
-BYE = (r"\b(отбой|конец работы|на сегодня (все|хватит|достаточно)|(все|хватит|достаточно) на сегодня|закрывайся|закройся|закрой(ся)? клод|закрыть клод|клод закрой(ся)?|закрой себя|(заканчиваем|закончили|закончим|кончаем) (работу|работать|на сегодня)|(все|всё) заканчиваем|"
+OFF = r"(клод )?((ну|все|а|тогда|теперь|давай|так|и|можешь) )*(выключись|выключайся|выключиться|отключись|отключайся|отключиться|вырубись|усни|засни|спи)( (тогда|уже|теперь|пожалуйста|клод))*"      # просьба уснуть с добавочными словами: «выключись тогда»
+BYE = (r"\b(^" + OFF + r"$|отбой|конец работы|на сегодня (все|хватит|достаточно)|(все|хватит|достаточно) на сегодня|закрывайся|закройся|закрой(ся)? клод|закрыть клод|клод закрой(ся)?|закрой себя|(заканчиваем|закончили|закончим|кончаем) (работу|работать|на сегодня)|(все|всё) заканчиваем|"
        r"выключайся|отключайся|засыпай|иди спать|усн[иы]|можешь (идти|отдыхать|спать|быть свободен)|ты свободен|я закончил|на этом все|больше не нужен|до завтра|до свидания|(клод|ну все) пока|пока клод|"
        r"клод (спи|спать|спокойной ночи)|go to sleep|good ?night клод|that s all( for today)?|we re done|shut down клод|"
        r"(\S{0,2}[ао]жу|говорю)( тоб[іи])?( же)? (за ?сн[иыіе]й?|засинай)$)\b")
@@ -350,7 +351,7 @@ class Ears:
                 t = self.write(a); r = self.ru(commands.norm(t)); r = awake(r) or called(r)
                 if r: left, own = r, self.after(t)
             if self.second_ear.model is not None and len(a) < RATE * 5: self.pool2.submit(self.greet, a)
-            elif self.second_ear.model is None and getattr(self.second_ear, "why", "") and tongues.deaf(self.second_ear.why): threading.Thread(target=self.deaf, daemon=True).start()
+            elif self.second_ear.model is None and getattr(self.second_ear, "why", "") and tongues.deaf(self.second_ear.why): threading.Thread(target=self.deaf, args=(" ".join(two),), daemon=True).start()
             try: self.brain.start()
             except Exception as e: print("Claude:", e)
             self.beep("on")
@@ -358,7 +359,7 @@ class Ears:
             return
         if self.state == "работаю" and self.sleepy(a): return self.goodnight()
         s = self.spec      # пока слушаем обе модели, другой поток может забрать фразу: держим свою ссылку
-        if self.state == "работаю" and s and time.monotonic() - s["t0"] < 6 and not any(re.fullmatch(STOP, x) or re.fullmatch(SPAT, x) for x in self.short(a)) and self.spec is s:
+        if self.state == "работаю" and s and time.monotonic() - s["t0"] < 6 and not any(re.fullmatch(STOP, x) or re.fullmatch(SPAT, x) or re.fullmatch(OFF, x) for x in self.short(a)) and self.spec is s:
             both = np.concatenate([s["audio"], a]); full = tongues.Heard(self.write(both)); s["heard"] = full; s["full"] = self.second(full, both); self.show("работаю", full)      # пометки для Claude на карточку не идут
             time.sleep(0.05)
             if self.spec is not s and self.state == "слушаю": self.set("работаю", full); self.brain.say("Это была только часть фразы. Целиком: " + s["full"]); return      # ответ пришёл, пока дослушивали
@@ -370,7 +371,7 @@ class Ears:
             if any(re.fullmatch(SPAT, x) for x in two): return self.goodnight()
             t = tongues.Heard(self.write(a)); n = self.ru(commands.norm(t))
             self.brain.lang = self.lang                          # отвечать на языке последней фразы, а не той, с которой началось дело
-            if re.fullmatch(SPAT, n): return self.goodnight()
+            if re.fullmatch(SPAT, n) or re.fullmatch(OFF, n): return self.goodnight()
             if bye(n) and "клод" in n: return self.sleep()
             if re.fullmatch(HALT, n): self.halt()
             elif self.direct and self.direct.hear(t, n): self.show("работаю", t)
@@ -389,9 +390,11 @@ class Ears:
     def after(t):
         """Что сказано после оклика, теми же словами: «Привіт, Клод, відкрий Spotify» -> «Відкрий Spotify»."""
         m = list(re.finditer(rf"(?i)\b(?:{NAMED}|кл[оа]у?д\w*)\b", t)); x = t[m[-1].end():] if m else t; x = re.sub(rf"(?i)^(?:[\s,.!?-]*(?:{HELLO}|{UP}|привіт\w*)\b)*[\s,.!?-]*", "", x).strip(); x = x or t; return x[:1].upper() + x[1:]
-    def deaf(self):
-        """Вторая модель не включилась: попробовать ещё раз, а не вышло - сказать понятно, один раз за полчаса."""
+    def deaf(self, said=""):
+        """Вторая модель не включилась: попробовать ещё раз, а не вышло - сказать понятно, один раз за полчаса. said - чем разбудили: без второй модели слышны только русский и английский, на нём и говорить, а не на языке прошлого разговора."""
         if self.second_ear.load() or time.monotonic() - self.moaned < 1800: return
+        if tongues.english(said): self.turn("en")
+        elif re.search("[а-яё]", said.lower()) and not re.search("[іїєґ]", said.lower()): self.turn("ru")
         self.moaned = time.monotonic(); t = self.phrased(tongues.DEAF.get(self.second_ear.why, tongues.DEAF["сбой"]) + "."); self.show("слушаю", t) if self.state == "слушаю" else None; self.talk(t)
     moaned = -9999.0
     direct = hello = None                                              # прямые просьбы человека: даёт main.py
@@ -446,7 +449,7 @@ class Ears:
             except Exception as e: r = commands.Say("Не получилось."); print("ошибка:", e)
             self.told(clean, r); print("    выполнил сам, без Claude:", clean, flush=True)
             self.shown(own or t, r); self.reply(r); return
-        if not clean or len(clean.split()) < 2 and time.monotonic() > self.expect and not commands.STEP.fullmatch(clean): return
+        if not clean or len(clean.split()) < 2 and time.monotonic() > self.expect and not commands.STEP.fullmatch(clean) and clean != "закрой": return
         self.expect = 0.0
         if audio is None: return self.task(t)
         whole = not re.search(OPEN_END, clean) and called(clean) != "" and not re.match(DICTATE, clean) and not clean.startswith(("зайди", "найди", "go"))

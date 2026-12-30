@@ -155,6 +155,21 @@ def _run(C, ears, stand, np):
     for heard in (("короче", "короче", "Коротше."), ("да короче", "да короче", "Так, коротше."), ("да", "да", "Коротше."), ("теплее", "теплише", "Тепліше."), ("да", "да", "Більш офіційно.")): need(C.judge(heard, "Отправить") is not True and C.judge(heard, "Отправить", ["надіслати"]) is not True, f"«{heard[-1]}» стало согласием")
     need(isinstance(C.judge(("короче", "короче", "Коротше.")), tuple), "«коротше» не понято как правка")
     b, pc, q = room([("коротше", False), False]); r1 = do(b, SPOT, put("Добрий день! Я сьогодні трохи запізнюся"), ENTER); do(b, put("Запізнюся"), ENTER); need(not pc.sent and len(q) == 2 and "«Запізнюся»" in q[1] and "поправка" in r1, f"«коротше»: ушло {pc.sent}, вопросы {q}")
+    # новая вкладка: курсор в адресной строке, Enter там ничего не отправляет; щёлкнули в поле сообщения - снова спрашивает
+    KEY = lambda k: {"action": "key", "text": k}
+    b, pc, q = room([False]); do(b, KEY("ctrl+t"), put("https://x.com/home", False), ENTER); need(not q, f"Enter в адресе новой вкладки спросил разрешение: {q}")
+    b, pc, q = room([False]); do(b, KEY("ctrl+t"), SPOT, put("привіт"), ENTER); need(len(q) == 1 and not pc.sent, f"после новой вкладки сообщение ушло без вопроса: {q} {pc.sent}")
+    b, pc, q = room([False], "Оля", "telegram.exe"); do(b, KEY("ctrl+t"), put("привіт", False), ENTER); need(len(q) == 1 and not pc.sent, f"ctrl+t не в браузере, а вопроса нет: {q} {pc.sent}")
+    # живая сессия 30.12: чужой звук, записанный как «yeah», пока программа говорила сама, отправил сообщение. Настоящее «да» поверх её голоса слышат обе главные модели
+    own = ["отправить", "или", "позже"]
+    for heard, mask, lang, want in ((("yeah", "", "Yeah."), own, "ru", ""), (("okay", "", "Yeah."), own, "ru", ""), (("да", "", "Yeah."), own, "ru", ""), (("да", "", "Okay."), own, "ru", ""), (("yeah", "yeah", "Yeah."), own, "ru", ""), (("yeah", "yeah", "Yeah."), None, "ru", None), (("yeah", "", "Yeah."), None, "uk", None),
+                                    (("да", "да", "Yeah."), own, "ru", True), (("да", "да", "Да"), own, "ru", True), (("да", "да", "Да."), None, "ru", True), (("yeah", "yeah", "Yeah."), own, "en", True), (("yes send it", "yes send it", "Yes, send it."), own, "en", True), (("нет", "", "No."), own, "ru", False), (("да", "да", "No"), own, "ru", None)):
+        got = C.judge(heard, "Отправить", mask, lang); need(got is want or got == want == "", f"живой ответ {heard}, говорил сам: {bool(mask)}, {lang}: понято {got}, нужно {want}")
+    for t in ("Ты меня игнорируешь. Я говорю да.", "Я сказал да", "я сказал же да", "Ты меня не слышишь, я говорю да", "я сказал же да ты меня не расслышал", "Ти мене не чуєш, я кажу так", "ну я же говорю да"): need(C.verdict(t) is True, f"явное «да» с ворчанием не принято: «{t}» -> {C.verdict(t)}")
+    for t in ("я не говорю да", "когда я сказал да", "разве я сказал да", "ты думаешь я сказал да", "он сказал да", "она говорит я сказал да", "я сказал да но поменяй текст", "я сказал дай", "я сказал да нет", "ты меня не понял я говорю да", "если я говорю да", "зачем я сказал да", "что я сказал да", "я говорю давно", "коли я кажу так", "ты меня не слышишь", "я говорю"): need(C.verdict(t) is not True, f"«{t}» стало согласием")
+    e = stand._ears(stand.PC(), []); said = []; e.talk = said.append; e.set("вопрос"); e.line.begin("Отправить «ку»?"); e.asr.text = e.asr2.text = "ммм бу"
+    for n in (1, 2): e.line.hear(np.zeros(16000, np.float32)); need(e.line._got.empty() and len(said) == n, f"непонятный ответ {n}: не переспросил, {said}")
+    e.line.hear(np.zeros(16000, np.float32)); got = None if e.line._got.empty() else e.line._got.get(); need(isinstance(got, tuple) and got[1] is False, f"трижды непонятно, а ответ {got}"); e.line.begin("Отправить «ку»?"); need(e.line.tries == 0, "счёт переспросов остался от прошлого вопроса")
     # вся дорога от микрофона до ответа
     for first, second, want in (("кажу так", "Кажу так.", [True]), ("ще ни", "Ще ні.", [False]), ("да", "Ні.", [False]), ("ммм", "", []), ("добавь смайлик", "", [("добавь смайлик", False)]), ("так нацелай", "Так, надсилай.", [True]), ("да", "Так.", [True])):
         e = stand._ears(stand.PC(), []); said = []; e.talk = said.append; e.set("вопрос"); e.line.begin("Отправить «ку»?"); e.asr.text = e.asr2.text = first

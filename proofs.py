@@ -243,6 +243,16 @@ def card(need):
         import stand; wins = [(5, "Friends - Discord", "discord.exe"), (6, "Помічник vidguknys — Claude", "claude.exe")]
         for t, want in (("открой программу дискорд", ("focus", 5)), ("открой дискорд", ("focus", 5)), ("Відчини програму Клод.", ("focus", 6)), ("эээ открой программу клод", ("focus", 6)), ("сверни дискорд", ("win", "min")), ("Сверний клот.", ("win", "min")), ("разверни программу дискорд", ("win", "max")), ("разверни клод на весь экран", ("win", "max")), ("сделай окно на весь экран", ("win", "max"))):
             r = stand.said(t, windows=wins); need(any(d[:len(want)] == want for d in r.did) and not r.claude, f"быстрые окна: {t} -> {r.did} {r.claude}")
+        # «закрой» при открытой картинке закрывает картинку, а не браузер; листать картинки - стрелками
+        real_ = stand.PC.__dict__.get("address")
+        try:
+            for url, t, want in (("x.com/a/status/1/photo/2", "закрой", "esc"), ("x.com/a/status/1/photo/2", "закрой это", "esc"), ("https://www.instagram.com/stories/a/1/", "закрой", "esc"), ("x.com/a/status/1/photo/1", "следующая картинка", "right"), ("x.com/a/status/1/photo/2", "предыдущее фото", "left"), ("x.com/a/status/1/photo/1", "следующая картинка в посте", "right"), ("x.com/home", "закрой", None), ("youtube.com/watch?v=1", "следующая картинка", None), ("", "закрой", None)):
+                stand.PC.address = lambda s, u=url: u; r = stand.said(t, title="Home / X - Google Chrome", exe="chrome.exe"); did = [d for d in r.did if d[0] in ("press", "combo", "win", "close", "close_window")]
+                need(did == [("press", want)] and not r.claude if want else not did and len(r.claude) == 1, f"«{t}» на {url or 'неизвестной странице'}: {did}, Claude: {r.claude}")
+            r = stand.said("закрой", title="Блокнот", exe="notepad.exe"); need(any(d[:2] == ("win", "close") for d in r.did), f"«закрой» вне браузера: {r.did}"); r = stand.said("закрой браузер", title="Home / X - Google Chrome", exe="chrome.exe"); need(any(d[:2] == ("win", "close") for d in r.did), f"«закрой браузер»: {r.did}")
+        finally:
+            if real_ is None: del stand.PC.address
+            else: stand.PC.address = real_
         for t in ("открой программу дискорд и напиши Оле привет", "открой письмо от начальника", "открой диск д"): r = stand.said(t, windows=wins); need(not any(d[0] in ("focus", "win") for d in r.did), f"сложную просьбу решает Claude: {t} -> {r.did}")
         w.put("вопрос", tongues.Said("Надіслати Олі: «Буду о сьомій»?")); need("Буду о сьомій" in w.main, "вопрос без текста сообщения")
         # в тишине сворачивается, заговорили - раскрывается; вопрос, ответ и работа не сворачиваются
@@ -342,8 +352,9 @@ def mending(need):
         fix(A + " [готово 28.12 01:30]", B.replace("01:26", "02:10")); R.tidy(); need(R.tries(got()[1]) == 1 and R.OPEN(got()[1]), f"поломка вернулась после починки: {got()}")
         other = ["- 28.12 01:24 (Хозяин) Карточка закрывает кнопку в игре", "- 28.12 01:25 (Хозяин) Музыка в Spotify включилась не та"]; fix(*other); R.tidy(); need(got() == other, f"склеил разные жалобы: {got()}")
         fix("- 28.12 01:20 (Хозяин) Чат: ответил согласием, а кнопка меню в чате закрыта картинкой [нужен Claude в чате]", "- 28.12 01:24 (Хозяин) Кнопка меню в чате закрыта картинкой, не видно"); R.tidy(); need(R.OPEN(got()[1]), f"запертая жалоба поглотила новую: {got()}")
-        lock = "- 28.12 01:30 (Хозяин) Ответил «кажу так», а программа не приняла это за согласие и переспросила"; calls = []; R.ask_claude = lambda *a: (calls.append(a), (None, "x"))[1]; fix(lock); R.repair("", {}); need("нужен Claude в чате" in got()[0] and not calls, f"жалоба на согласие ушла Claude: {got()} {len(calls)}")
-        need("Claude в чате" in lessons.bug("не принял моё согласие, переспросил") and "через минуту" in lessons.bug("музыка заиграла не та"), "что ответить на жалобу")
+        lock = "- 28.12 01:30 (Хозяин) Ответил «кажу так», а программа не приняла это за согласие и переспросила"; calls = []; R.ask_claude = lambda *a: (calls.append(a), (None, "x"))[1]; fix(lock); R.tidy(); need(R.OPEN(got()[0]), f"жалобу на согласие заперли по словам, не посмотрев в код: {got()}")
+        need("слышит" in R.locked("ГОТОВО 2 [ears.py]: x\nЗАПЕРТО 1 [consent.py]: таблица не слышит «кажу так»", 1) and not R.locked("ЗАПЕРТО 1 [ears.py]: лень", 1) and not R.locked("ЗАПЕРТО 1: не знаю", 1) and not R.locked("ЗАПЕРТО 1 [netu.py]: x", 1) and not R.locked("НЕ МОГУ 1: x", 1), "что считать запертым"); need(not R.OPEN(lock + " [нужен Claude в чате, 30.12 14:00: x]"), "запертая жалоба пойдёт в починку снова")
+        need("исправит автор" in lessons.bug("не принял моё согласие, переспросил") and "через минуту" in lessons.bug("музыка заиграла не та"), "что ответить на жалобу")
         # выбор: обычные пачкой, не поддавшиеся по одной; лимит
         T = " [попытка 28.12 01:20: x]"; L = ["- 28.12 01:01 (Хозяин) раз", "- 28.12 01:02 (Хозяин) два" + T, "- 28.12 01:03 (сам) три", "- 28.12 01:04 (Хозяин) четыре" + T, "- 28.12 01:05 (Хозяин) не слышит меня"]
         need(R.pick(L, False, "") == [0, 2, 4] and R.pick(L, True, "") == [0, 4] and R.pick(L[1:2] + L[3:4], True, "") == [0] and R.pick(L, True, "срочное") == [4] and R.pick(L, True, "всё") == [], "что чинить за проход")

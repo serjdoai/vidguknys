@@ -202,7 +202,8 @@ def tg_list(b, names, same):
         asked = (mid - (t + d) // 2, mid); b.pc.corner = (0, 0); b.pc.roll(asked[0] / getattr(b, "tg_k", 1.0), (l + r) // 2, (t + d) // 2); time.sleep(0.35)
     return False
 PARTS = {"direct": r"^(messages|direct|messenger|chats?|сообщени|повідомлен|mensajes)", "messages": r"^(messages|chats?|direct|сообщени|повідомлен|mensajes)", "notifications": r"^(notifications|уведомлени|сповіщен|notificaciones)", "home": r"^(home|главная|головна|inicio)", "explore": r"^(explore|search|поиск|обзор|пошук)", "subscriptions": r"^(subscriptions|подписки|підписки)"}
-ODD = {"mail.google": ("gmail",), "docs.google": ("googledocs", "googlesheets", "googleslides", "googleдокументы", "googleтаблицы", "googleпрезентации"), "drive.google": ("googledrive", "googleдиск"), "calendar.google": ("googlecalendar", "googleкалендарь"), "google": ("googlesearch", "поисквgoogle", "google"), "twitter": ("x", "twitter")}      # в названии вкладки не то же слово, что в адресе
+ODD = {"mail.google": ("gmail",), "docs.google": ("googledocs", "googlesheets", "googleslides", "googleдокументы", "googleтаблицы", "googleпрезентации", "googleдокументи", "googleтаблиці", "googleпрезентації"), "drive.google": ("googledrive", "googleдиск"), "calendar.google": ("googlecalendar", "googleкалендарь"), "google": ("googlesearch", "поисквgoogle", "google"), "twitter": ("x", "twitter")}      # в названии вкладки не то же слово, что в адресе
+SIGNS = {v for k, vs in ODD.items() if k != "twitter" for v in vs} | {"youtube"}      # так вкладку подписывает сам сервис: всё перед этим - название документа или ролика
 def names(title):
     """Из каких частей состоит название вкладки: «(2) Home / X - Google Chrome - Memory usage - 90 MB» -> [home, x]"""
     t = re.sub(r"(\s+[-–—]\s+(google chrome|microsoft.? edge|mozilla firefox|opera|brave|memory usage.*|использование памяти.*|audio playing|audio muted|воспроизводится звук|звук отключен|part of group.*|в группе.*|inactive tab.*|pinned))+\s*$", "", title.strip(), flags=re.I)
@@ -214,14 +215,16 @@ def address(url):
     sub = ".".join(p[-n - 1:-n + 1]) if len(p) > n else ""; return h, sub if sub in ODD else p[-n] if len(p) >= n else h, u.path.strip("/")
 def same_site(title, url, known=None):
     """Эта вкладка - этот сайт? По слову из адреса, а если оно в название не входит - по тому, что запомнили, когда открывали."""
-    host, word, _ = address(url); have = names(title); want = {*ODD.get(word, (word,)), *((known or {}).get(host) or ())}; return any(x in want or "." in x and x.split(".")[0] in want for x in have)
+    host, word, _ = address(url); have = names(title); want = {*ODD.get(word, (word,)), *((known or {}).get(host) or ())}
+    if have and have[-1] in SIGNS: have = have[-1:]             # «X - документы - Google Таблицы» - это таблица, а не X
+    return any((x in want or "." in x and x.split(".")[0] in want) and (len(x) > 2 or i > 0 or len(have) == 1) for i, x in enumerate(have))      # одна-две буквы в начале названия - ещё не сайт: он подписывается после
 def learn_site(pc, url, sec=6):
     """Открыли новый сайт: запомнить, как он подписывает свои вкладки. Делается в стороне, ответа не задерживает."""
     import threading
     def go():
         try:
             time.sleep(sec); t = pc.title()[1]; host, word, _ = address(url); N = names(t); known = places().get("sites", {})
-            if not pc.is_browser() or not N or same_site(t, url, known) or len(N) < 2 or not 2 <= len(N[-1]) <= 25 or re.fullmatch(r"home|главная|login|вход|dashboard|newtab|новаявкладка|untitled", N[-1]): return
+            if not pc.is_browser() or not N or N[-1] in SIGNS or same_site(t, url, known) or len(N) < 2 or not 2 <= len(N[-1]) <= 25 or re.fullmatch(r"home|главная|login|вход|dashboard|newtab|новаявкладка|untitled", N[-1]): return
             places({"sites": {**known, host: (known.get(host, []) + [N[-1]])[-3:]}})
         except Exception as e: print("    вкладка:", str(e)[:100], flush=True)
     threading.Thread(target=go, daemon=True).start()
