@@ -185,18 +185,18 @@ def programs(need):
         for k, v in keep.items(): setattr(admin, k, v)
         admin.EARS[0] = admin.HOST[0] = None
 def intro(need):
-    """Знакомство: пять шагов, каждый ждёт успеха, без Claude, на девяти языках."""
+    """Знакомство: два шага, каждый ждёт успеха, без Claude, на девяти языках."""
     import hello, labels as B, tongues, numpy as np, ui_window as U
     more = {"ru": ("покажи ещё раз", "пропусти"), "uk": ("покажи ще раз", "пропусти"), "en": ("show it again", "skip"), "es": ("muéstralo otra vez", "salta"), "fr": ("montre encore une fois", "passe"), "de": ("zeig es noch einmal", "überspringen"), "it": ("mostralo di nuovo", "salta"), "pl": ("pokaż jeszcze raz", "pomiń"), "pt": ("mostra outra vez", "salta")}
     app = U.W.QApplication.instance() or U.W.QApplication([]); w = U.Window(); w.timer.stop(); keep = S.LANGS, S.ME.pop("met", None), hello.answer.VAD; hello.answer.VAD = lambda: types.SimpleNamespace(reset=lambda: None)
     try:
         for l in S.ALL:
             S.LANGS = (l,); e = ears_for(l); e.state = "сон"; shown = []; saved = {}; opened = []; e.pc.site = opened.append; w.lang = l; h = e.hello = hello.Hello(e, lambda s, t="": shown.append((s, t)), saved.__setitem__); h.start()
-            says = [B.L("Скажи что-нибудь, проверю микрофон", l), *(B.L(k, l) for k in hello.WANT[1:])]
+            says = [B.L(k, l) for k in hello.WANT]; need(len(hello.STEPS) == len(says) == 2, "знакомство снова длинное")
             for n, t in enumerate(says):
                 need(h.on and h.n == n, f"знакомство, {l}: шаг {n}, а стоит на {h.n}, {h.on}"); w.put(*shown[-1]); text = "".join(x for x, _ in w.rows); need(text and not alien(text, l) and not alien(w.sub, l) and w.head and not alien(w.head, l), f"знакомство, {l}, шаг {n}: {text} {w.sub} {w.head}")
                 h.hear(["", "", t], echo=True); need(h.n == n and h.on, f"{l}: шаг {n} прошёл от собственного голоса")
-                if n: h.hear(["ммм", "", "бла бла"]); need(h.n == n and h.on, f"{l}: шаг {n} прошёл без нужных слов")
+                h.hear(["ммм", "", "бла бла"]); need(h.n == n and h.on, f"{l}: шаг {n} прошёл без нужных слов")
                 h.hear(["", "", t])
             need(not h.on and saved == {"met": True} and settle(lambda: opened) and not e.brain.heard, f"{l}: конец знакомства {h.on} {saved} {opened} {e.brain.heard}"); w.put(*shown[-1]); need(not alien(w.main, l), f"{l}: конец знакомства по-русски: {w.main}")
             need(h.again(more[l][0]) and h.on and h.n == 0, f"{l}: «покажи ещё раз» не повторило")
@@ -208,8 +208,8 @@ def intro(need):
             def reset(s): pass
         for level, sec, word in ((0.0, 7, "Полная тишина"), (0.01, 15, "слов не слышу")):
             h.go(0); h.vad = V(); shown.clear(); pcm = (np.ones(16000, np.float32) * level * 32767).astype(np.int16).tobytes(); [h.feed(pcm) for _ in range(sec)]; need(any(word in x for x in shown), f"знакомство молчит о причине: {word}: {shown}")
-        h.lost(); need("микрофона" in shown[-1], "знакомство не сказало, что микрофона нет"); h.back(); need(h.n == 0 and "Скажи что-нибудь" in shown[-1], "микрофон вернулся, а шаг не повторился")
-        h.go(1); h.hear(["клод привет", "клод прывит", "Клод, привіт."]); need(h.n == 2, "оклик не принят"); h.hear(["видкрый ютуб", "відкрый ютуб", "Відкрий YouTube."]); need(h.n == 3, "«Відкрий YouTube» не принято")
+        h.lost(); need("микрофона" in shown[-1], "знакомство не сказало, что микрофона нет"); h.back(); need(h.n == 0 and "Клод, привет" in shown[-1], "микрофон вернулся, а шаг не повторился")
+        e.voiced.clear(); h.go(0); need(len(e.voiced) == 1, "первый шаг не сказан вслух"); h.hear(["клод привет", "клод прывит", "Клод, привіт."]); need(h.n == 1, "оклик не принят"); h.hear(["видкрый ютуб", "відкрый ютуб", "Відкрий YouTube."]); need(not h.on, "«Відкрий YouTube» не принято"); need(len(e.voiced) == 1, f"знакомство снова читает вслух длинно: {e.voiced}")
         S.ME["met"] = True; need(not hello.first(False), "знакомство появилось второй раз"); S.ME.pop("met"); need(hello.first(False) and not hello.first(True), "первый запуск")
     finally:
         S.LANGS, hello.answer.VAD = keep[0], keep[2]; S.ME.pop("met", None); w.grip.deleteLater(); w.deleteLater()
@@ -228,6 +228,18 @@ def card(need):
             ask = {"ru": "Что ты умеешь?", "uk": "Що ти вмієш?", "en": "What can you do?", "es": "¿Qué sabes hacer?", "fr": "Qu'est-ce que tu sais faire ?", "de": "Was kannst du?", "it": "Cosa sai fare?", "pl": "Co potrafisz?", "pt": "O que sabes fazer?"}[l]
             e.tongue = (l, time.monotonic()) if l not in ("ru", "en") else e.tongue; e.command(ask, None); need(shown and shown[-1][0] == "ответ" and not e.brain.heard and len(e.voiced) == 1, f"{l}: «{ask}» ушло Claude или без списка: {e.brain.heard} {shown[-1:]}")
             if shown and shown[-1][0] == "ответ": w.put(*shown[-1]); need(w.main.count("\n") == 7 and not alien(w.main, l) and w.until - time.time() > 15 and not alien(tongues.tr(e.voiced[0], l), l), f"{l}: список умений: {w.main[:200]}")
+        # распознанную речь карточка не показывает нигде, ни верную, ни кривую; в вопросе то, что уйдёт, видно целиком
+        w.lang = "uk"; bad_ = "Сверний клот"
+        for s, t in (("слушаю", bad_), ("слушаю", bad_ + " ..."), ("работаю", bad_)):
+            w.put("слушаю", ""); w.put(s, tongues.Heard(t)); need("клот" not in f"{w.main} {w.sub}" and (w.main or w.sub) and w.h_to >= 68, f"на карточке распознанная речь, {s}: {w.main} / {w.sub}")
+        need(w.sub == B.L("Думаю", "uk"), f"думает, а на карточке: {w.sub}"); w.put("работаю", "window min"); need(not w.main and w.sub != B.L("Думаю", "uk"), f"шаг на карточке: {w.main} / {w.sub}")
+        S.LANGS = ("uk", "ru", "en")
+        for t in ("Відкрий ютуб.", "Напиши Олені, що буду пізніше", "Зроби тихіше", "Яка погода?"):
+            e = ears_for("uk"); got = []; e.show = lambda s, t="": got.append((s, t)); e.state = "слушаю"; e.command(t, None)
+            for s, x in got: w.put(s, x); need(not any(k in w.main for k in ("ютуб", "Олені", "тихіше", "Яка погода")), f"«{t}» видно на карточке, {s}: {w.main}")
+        import commands as C_
+        for t, want in (("Сверний плод.", "сверни Клод."), ("Сварний крот.", "сверни Клод."), ("Відчини програму от.", "Відчини програму Клод."), ("Купи плод.", "Купи плод."), ("Відкрий код.", "Відкрий код.")): need(C_.app_names(t) == want, f"имя Claude: {t} -> {C_.app_names(t)}")
+        w.put("вопрос", tongues.Said("Надіслати Олі: «Буду о сьомій»?")); need("Буду о сьомій" in w.main, "вопрос без текста сообщения")
         # в тишине сворачивается, заговорили - раскрывается; вопрос, ответ и работа не сворачиваются
         def run_(sec, level=0.0):
             w.level = level; n = w.t

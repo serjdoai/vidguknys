@@ -1,7 +1,7 @@
 {
- "version": "3.3",
+ "version": "3.4",
  "repo": "serjdoai/vidguknys",
- "share_to": "",
+ "share_to": "https://vidguknys-receiver.vercel.app/api/share",
  "news": "",
  "files": [
   "1-install.bat",

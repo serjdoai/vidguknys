@@ -198,6 +198,9 @@ WORDS = {k: {l: v for l, v in r.items() if l != "ru"} for k, r in TABLE.items()}
 class Said(str):
     """Слова самого Хозяина или уже переведённый вопрос: показать и сказать как есть."""
     said = True
+class Heard(Said):
+    """Распознанная речь: пишется в журнал, а на карточку не идёт никогда, даже верная. Слух ошибается, и человека это злит, хотя просьба выполнена."""
+    heard = True
 def tr(t, lang):
     """Готовая фраза программы на языке собеседника. То, что сказал сам Claude, уже на нём и не меняется."""
     if getattr(t, "key", "") or getattr(t, "parts", ()): return Said(labels.to(t, lang if lang in labels.ORDER else S.HOME))       # надпись с подстановками

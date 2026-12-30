@@ -38,8 +38,15 @@ _OPEN = r"(?:відчини|відкрий|відкри|увімкни|ввім�
 _LAT = dict(zip("abcdefghijklmnopqrstuvwxyz", "а б к д е ф г х и ж к л м н о п к р с т у в в кс и з".split()))
 def bones(w): return re.sub(r"[^бвгджзйклмнпрстфхцчшщи]", "", "".join(_LAT.get(c, c) for c in w.lower().replace("і", "и").replace("ph", "f"))).replace("в", "ф")
 WHOLE = ("spotify", "instagram", "telegram", "youtube", "photoshop", "google", "chrome", "github", "discord", "steam", "notion", "whatsapp", "facebook", "twitter", "netflix", "capcut", "premiere", "obsidian", "claude")
+_WINDOW = r"(?:відчини|відкрий|відкри|згорни|сверни(?:й)?|сварни(?:й)?|открой|svirny|sverni|sirni|cirni)(?: (?:програму|программу|вікно|окно|вкладку))?"
+_KLOD = r"(?:плод|крот|лод|klod|клот)"
+def klod(t):
+    """«Сверний плод», «svirny klod»: имя Claude после просьбы об окне. «От» - только когда сказано «програму»."""
+    t = re.sub(rf"(?i)\b({_WINDOW}\s+)(?:{_KLOD}|(?<=програму )от|(?<=программу )от)(?=[.!?,]|$)", lambda m: m[1] + "Клод", t)
+    return re.sub(r"(?i)\b(?:сверний|сварний|сварни|svirny)(?= Клод\b)", "сверни", t)
 def app_names(t):
     """Название программы, расслышанное криво, - как оно пишется. Похожие обычные слова («испытывай») - только сразу после «открой»."""
+    t = klod(t)
     def fits(w, loose):
         if re.fullmatch(r"(?i)spotify|instagram|спот[иы]фа[йияе]\w*|інстаграм\w*|инстаграм\w*", w.replace(" ", "")): return None
         b = bones(w); b = b[:1] + b[1:].replace("и", ""); return next((n for n, rx in S.HEARD_APPS.items() if re.fullmatch(rx, b) and (loose or re.match(r"(?i)[іиi]нст|inst|сп[оа]т|sp[oa]t", w))), None)

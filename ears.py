@@ -359,7 +359,7 @@ class Ears:
         if self.state == "работаю" and self.sleepy(a): return self.goodnight()
         s = self.spec      # пока слушаем обе модели, другой поток может забрать фразу: держим свою ссылку
         if self.state == "работаю" and s and time.monotonic() - s["t0"] < 6 and not any(re.fullmatch(STOP, x) or re.fullmatch(SPAT, x) for x in self.short(a)) and self.spec is s:
-            both = np.concatenate([s["audio"], a]); full = tongues.Said(self.write(both)); s["heard"] = full; s["full"] = self.second(full, both); self.show("работаю", full)      # пометки для Claude на карточку не идут
+            both = np.concatenate([s["audio"], a]); full = tongues.Heard(self.write(both)); s["heard"] = full; s["full"] = self.second(full, both); self.show("работаю", full)      # пометки для Claude на карточку не идут
             time.sleep(0.05)
             if self.spec is not s and self.state == "слушаю": self.set("работаю", full); self.brain.say("Это была только часть фразы. Целиком: " + s["full"]); return      # ответ пришёл, пока дослушивали
             if self.spec is s: s["audio"] = np.concatenate([s["audio"], a]); s.pop("busy", None)      # Claude ещё думает: полную фразу он получит перед первым действием
@@ -368,7 +368,7 @@ class Ears:
             two = self.short(a) if len(a) < RATE * 3 else []
             if any(re.fullmatch(HALT, x) for x in two): return self.halt()
             if any(re.fullmatch(SPAT, x) for x in two): return self.goodnight()
-            t = tongues.Said(self.write(a)); n = self.ru(commands.norm(t))
+            t = tongues.Heard(self.write(a)); n = self.ru(commands.norm(t))
             self.brain.lang = self.lang                          # отвечать на языке последней фразы, а не той, с которой началось дело
             if re.fullmatch(SPAT, n): return self.goodnight()
             if bye(n) and "клод" in n: return self.sleep()
@@ -420,9 +420,9 @@ class Ears:
     knock = -999.0                                              # когда в последний раз звали неразборчиво
     def command(self, t, audio, own=None):
         """own - что показать на карточке, если t уже переведено на русский."""
-        t = tongues.Said(t); n = self.ru(commands.norm(t)); clean = re.sub(r"^(эй |hey )?клод ", "", n)
+        t = tongues.Heard(t); n = self.ru(commands.norm(t)); clean = re.sub(r"^(эй |hey )?клод ", "", n)
         rest = next((x for x in (called(clean), awake(n)) if x and x != clean and self.quick(x)), None)
-        if rest: clean = rest; own = own or self.after(t); t = tongues.Said(rest); audio = None      # говорил с кем-то, а потом «привет Клод, следующий трек»: выполнить только то, что после зова
+        if rest: clean = rest; own = own or self.after(t); t = tongues.Heard(rest); audio = None      # говорил с кем-то, а потом «привет Клод, следующий трек»: выполнить только то, что после зова
         if self.speaking:
             if not clean: return                                 # это был конец его собственного предложения, а не Хозяин
             if self.mask and audio is not None:
@@ -445,7 +445,7 @@ class Ears:
             try: r = fast()
             except Exception as e: r = commands.Say("Не получилось."); print("ошибка:", e)
             self.told(clean, r); print("    выполнил сам, без Claude:", clean, flush=True)
-            self.show("ответ", self.sheet(r.card)) if getattr(r, "card", ()) else self.show("слушаю", tongues.Said(own or t)); self.reply(r); return       # на карточке - как сказано, а не русский перевод команды
+            self.shown(own or t, r); self.reply(r); return
         if not clean or len(clean.split()) < 2 and time.monotonic() > self.expect and not commands.STEP.fullmatch(clean): return
         self.expect = 0.0
         if audio is None: return self.task(t)
@@ -453,7 +453,7 @@ class Ears:
         if whole and len(clean.split()) >= 2:                   # фраза похожа на законченную: отдаём сразу. Если Хозяин продолжит, действие его дождётся
             self.spec = {"audio": audio, "t0": time.monotonic()}; return self.task(t, audio)
         self.held = t
-        self.hold = audio; self.show("слушаю", tongues.Said(t + " ..."))
+        self.hold = audio; self.show("слушаю", tongues.Heard(t + " ..."))
         self.pause = 3.0 if re.search(OPEN_END, clean) else 1.3 if re.match(DICTATE, clean) or called(clean) == "" else S.PAUSE         # фраза явно не закончена - ждём дольше
     def unfinished(self):
         """Перед первым действием: не говорит ли Хозяин дальше? Вернёт полную фразу, если он её продолжил."""
@@ -488,7 +488,7 @@ class Ears:
     def task(self, t, audio=None):
         self.wish = t
         fast = self.quick(self.ru(commands.norm(t)))
-        if fast: r = fast(); self.told(t, r); self.show("слушаю", tongues.Said(t)); self.reply(r); return
+        if fast: r = fast(); self.told(t, r); self.shown(t, r); self.reply(r); return
         self.topic = (None, 0.0); self.brain.lang = self.lang
         self.set("работаю", t); self.extra = 0; self.last_fast = None
         try: self.brain.say(self.second(t, audio))
@@ -513,6 +513,11 @@ class Ears:
     def sheet(self, rows):
         """Список на карточку, на языке разговора."""
         return tongues.Said("\n".join(tongues.tr(W(k), self.lang) for k in rows))
+    def shown(self, t, r):
+        """Быстрая команда выполнена. На карточке список, ответ или «Готово», а не то, что расслышал."""
+        if getattr(r, "card", ()): self.show("ответ", self.sheet(r.card))
+        elif isinstance(r, commands.Say) and str(r).strip(): self.show("ответ", self.phrased(r))
+        else: self.show("слушаю", tongues.Heard(t))
     def reply(self, r):
         """Вслух только то, что ты спросил."""
         if isinstance(r, commands.Say): self.talk(r)

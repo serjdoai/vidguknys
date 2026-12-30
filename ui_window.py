@@ -108,17 +108,20 @@ class Window(W.QWidget):
 
     def put(self, s, t=""):
         head, sub = tongues.tr(getattr(t, "head", ""), self.lang), tongues.tr(getattr(t, "sub", ""), self.lang); self.head = head; self.step = int((getattr(getattr(t, "head", ""), "args", ()) or (0,))[0])      # у шагов знакомства своя шапка и подсказка
-        t = tongues.tr(t, self.lang) if getattr(t, "key", "") else t; own = hasattr(t, "said"); t = t.strip()                 # слова самого Хозяина: показываем, как сказал, не переводим
+        t = tongues.tr(t, self.lang) if getattr(t, "key", "") else t; own = hasattr(t, "said"); heard = hasattr(t, "heard"); t = t.strip()                 # слова самого Хозяина: показываем, как сказал, не переводим
         if s == "заметка":                                      # предупреждение: показать под «слушаю», не теряя того, что уже на карточке
             self.note = t
             if self.state != "слушаю": return
             s, t, own = "слушаю", self.main, True
         if s == "работаю":
             step = nice(t) if t and not own else None
-            if step: self.sub = tongues.tr(step, self.lang)
+            if heard: self.main, self.sub = "", tongues.tr("Думаю", self.lang)      # что расслышал, не показываем: только что сейчас делает
+            elif step and self.state != "работаю": self.main, self.sub = "", tongues.tr(step, self.lang)
+            elif step: self.sub = tongues.tr(step, self.lang)
             elif t: self.main, self.sub = t, tongues.tr("Думаю", self.lang)
         elif s == "слушаю":
             more = tongues.tr(self.note or self.due, self.lang)      # лимит или назначенное выключение
+            if heard: t, own = "" if t.endswith("...") else "Готово", False
             quiet = t.strip(" .").lower()
             if quiet in ("", "готово", "остановился") and not (own and quiet): self.main, self.sub = {"": "Говори, что сделать", "готово": "Готово", "остановился": "Остановился"}[quiet], ""; self.main = self.label(self.main)
             elif t.endswith("..."): self.main, self.sub = t[:-3].strip() + "…", ""      # ещё говорит: карточка не прыгает по высоте
@@ -157,7 +160,7 @@ class Window(W.QWidget):
         big = self.state in ("вопрос", "ответ", "знакомство"); room = self.WD - self.SIDE - 34; busy = self.state == "работаю"; self.wt = 500 if busy else 600; self.top_h, self.sub_px = (0, 18) if busy else (24 if self.head else 0, 15)      # делаю: сверху приглушённо то, что услышал, под ним крупно - что происходит сейчас
         for self.px in ((20, 16) if self.state in ("вопрос", "знакомство") else (18,) if not busy else (15,)):
             if self.state == "вопрос": self.wt = max((600, 500), key=lambda b: G.QFontMetricsF(self.f(self.px, b)).horizontalAdvance(self.main.replace("\n", " ")))      # то, что уйдёт, написано тоньше: строки меряем по более широкому шрифту, чтобы ничего не обрезать
-            self.rows = self.wrap(self.main, self.px, room); self.line = max(G.QFontMetrics(self.f(self.px, self.wt)).lineSpacing(), round(self.px * 1.36)); fit = max(1, int((self.tall() - 82) // self.line))
+            self.rows = self.wrap(self.main, self.px, room) if self.main else []; self.line = max(G.QFontMetrics(self.f(self.px, self.wt)).lineSpacing(), round(self.px * 1.36)); fit = max(1, int((self.tall() - 82) // self.line))
             if len(self.rows) <= fit: break
         if not big:                                              # что услышал и что делает - коротко, с многоточием; вопрос и ответ - целиком, не помещаются - прокручиваются
             fit = min(fit, 2 if busy else 4)
@@ -253,9 +256,9 @@ class Window(W.QWidget):
         """Микрофон рядом с тем, что можно ответить: отвечают голосом, нажимать нечего."""
         p.save(); p.setPen(Q.NoPen); p.setBrush(G.QColor(DEEP)); p.drawRoundedRect(QtCore.QRectF(x - 3, y - 8, 6, 10.5), 3, 3); p.setBrush(Q.NoBrush); p.setPen(G.QPen(G.QColor(DEEP), 1.6, Q.SolidLine, Q.RoundCap)); p.drawArc(QtCore.QRectF(x - 5.5, y - 6.5, 11, 11), 180 * 16, 180 * 16); p.drawLine(QtCore.QPointF(x, y + 4.5), QtCore.QPointF(x, y + 7.5)); p.restore()
     def steps(self, p, x, y, right, soft):
-        """Шапка знакомства: подпись и пять чёрточек, пройденные светлые."""
+        """Шапка знакомства: подпись и две чёрточки, пройденные светлые."""
         p.setFont(self.f(14, 500)); p.setPen(soft); p.drawText(QtCore.QRectF(x, y, right - x, 18), int(Q.AlignLeft | Q.AlignVCenter), self.head.capitalize()); p.setPen(Q.NoPen)
-        for i in range(5 if self.step else 0): p.setBrush(G.QColor("#CBBFF8" if i < self.step else "#453A72")); p.drawRoundedRect(QtCore.QRectF(right - 5 * 20 + 4 + i * 20, y + 7, 16, 4), 2, 2)
+        for i in range(2 if self.step else 0): p.setBrush(G.QColor("#CBBFF8" if i < self.step else "#453A72")); p.drawRoundedRect(QtCore.QRectF(right - 2 * 20 + 4 + i * 20, y + 7, 16, 4), 2, 2)
     def ball(self, p, cx, cy, d, c, n, talk, open_):
         """Шар и знак состояния вокруг него. Каждое состояние - своя форма: видно и без цвета, и когда карточка свёрнута."""
         s, lv = self.state, self.out if talk else self.lv; at = QtCore.QPointF(cx, cy); two = 2 * math.pi; ear = s in ("слушаю", "знакомство") and not talk; R = d / 2 + 4
