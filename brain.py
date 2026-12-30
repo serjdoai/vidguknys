@@ -1,5 +1,5 @@
 """Мозг для сложных задач: Claude Code по твоей подписке. Сам он может только то, что перечислено в TOOLS."""
-import base64, datetime, difflib, json, os, re, secrets, shutil, subprocess, tempfile, threading, time
+import base64, datetime, difflib, json, os, queue, re, secrets, shutil, subprocess, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import commands, settings as S
@@ -492,6 +492,7 @@ class Brain(Consent):
             "--effort","low","--tools","","--strict-mcp-config","--mcp-config",str(d/"m.json"),"--allowedTools","mcp__hands",
             "--system-prompt-file",str(d/"p.txt"),"--no-session-persistence"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, encoding="utf-8", cwd=d, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.proc.out = queue.SimpleQueue(); threading.Thread(target=self._write, args=(self.proc,), daemon=True).start()
         threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
         self.usage(self.proc)
     @staticmethod
@@ -516,9 +517,16 @@ class Brain(Consent):
         return "seven_day" in now
     def usage(self, p):
         """Спросить у Claude Code процент лимита для журнала. Токенов не тратит."""
-        try: p.stdin.write(self.usage_request()); p.stdin.flush()
-        except (OSError, ValueError): pass
+        p.out.put(self.usage_request())
+    def _write(self, p):
+        """Всё, что идёт к Claude, пишет один этот поток. Писать самим нельзя: Claude, пока его не читают, сам не читает, и на большой картинке читатель ответов и микрофон застревали намертво."""
+        while (line := p.out.get()) is not None:
+            try: p.stdin.write(line); p.stdin.flush()
+            except (OSError, ValueError): return                # этот Claude уже закрыт
     def _read(self, p):
+        try: self._hear(p)
+        finally: p.out.put(None)
+    def _hear(self, p):
         for line in p.stdout:
             try: m = json.loads(line)
             except ValueError: continue
@@ -536,7 +544,7 @@ class Brain(Consent):
                 self.who = ""; self.wait = 0.0; self.on_answer((m.get("is_error") and self.trouble(str(m.get("result")))) or m.get("result") or "Не получилось.")
                 if big and self.proc is p: self.proc = None; p.kill(); self.start(); return         # разговор разросся: начинаем с короткой выжимки, так дешевле и быстрее
         if p is self.proc and not self.stopped: self.proc = None; self.on_answer("Claude Code отключился. Проверь вход в аккаунт.")
-    wait = 0.0; SLOW = 30                                       # когда Claude последний раз подал голос по этой просьбе; 0 - ничего не ждём
+    wait = 0.0; SLOW = 30; GIVE = 120; vigil = None                                       # когда Claude последний раз подал голос по этой просьбе; 0 - ничего не ждём
     @staticmethod
     def trouble_kind(t):
         if re.search(r"limit reached|usage limit|hit your .*limit|out of .*usage|rate.?limit|429", t, re.I): return "limit"
@@ -553,10 +561,19 @@ class Brain(Consent):
         if kind == "login": return W("Нужно войти в Claude. Я открыл страницу входа в браузере. Войди и повтори просьбу") if self.enter() else W("Claude Code отключился. Проверь вход в аккаунт")
         return ""
     def patience(self, p):
-        """Claude молчит дольше тридцати секунд: сказать об этом один раз, а не оставлять человека гадать."""
-        while p is self.proc and self.wait:
-            time.sleep(1)
-            if self.wait and p is self.proc and time.monotonic() - self.wait > self.SLOW and not self.busy_hands(): self.wait = 0.0; self.on_step("slow"); return
+        """Claude молчит дольше тридцати секунд: сказать об этом один раз. Молчит две минуты - ответа не будет: закрыть его и вернуться к человеку."""
+        me = self.vigil = object(); told = False; idle = 0.0
+        while True:
+            time.sleep(1); now, wait = time.monotonic(), self.wait
+            if not wait or p is not self.proc or me is not self.vigil: return
+            if self.busy_hands(): idle = now; continue
+            quiet = now - max(wait, idle)
+            if quiet > self.SLOW and not told: told = True; self.on_step("slow")
+            if quiet > self.GIVE: return self.give_up(p)
+    def give_up(self, p):
+        """Этот Claude не ответит. Следующая просьба начнёт нового, память о разговоре он получит."""
+        print(f"    Claude молчит {self.GIVE} c: закрыл его", flush=True)
+        self.wait = 0.0; self.who = ""; self.proc = None; p.kill(); self.on_answer(W("Claude не ответил. Повтори просьбу"))
     def busy_hands(self): return self.lock.locked()             # не Claude молчит, а выполняется его действие или ждёт ответа вопрос
     stamp = staticmethod(lambda t: brain_stamp(t))
     WARNED = os.path.join(S.HERE, "backup", "warned.json")      # о каком проценте уже сказано и до какого сброса: переживает перезапуск
@@ -579,8 +596,10 @@ class Brain(Consent):
         look = [] if "Пока ты работал" in text or text.startswith("Поправка:") else self.eyes()
         import tongues; tell = f"; отвечай {tongues.REPLY.get(self.lang) or tongues.REPLY.get(S.HOME) or tongues.REPLY['uk']}"
         text = f"{before}[{self.around()}{look[1] if look else ''}{tell}]\nХозяин: {text}"
-        self.proc.stdin.write(json.dumps({"type":"user","message":{"role":"user","content":[{"type":"text","text":text}, *look[:1]] if look and look[0] else [{"type":"text","text":text}]}}, ensure_ascii=False)+"\n"); self.proc.stdin.flush()
-        fresh = not self.wait; self.wait = time.monotonic(); fresh and threading.Thread(target=self.patience, args=(self.proc,), daemon=True).start()
+        p = self.proc
+        if p is None: return                                    # пока собирались, Хозяин отправил спать
+        p.out.put(json.dumps({"type":"user","message":{"role":"user","content":[{"type":"text","text":text}, *look[:1]] if look and look[0] else [{"type":"text","text":text}]}}, ensure_ascii=False)+"\n")
+        if not self.wait: self.wait = time.monotonic(); threading.Thread(target=self.patience, args=(p,), daemon=True).start()      # уже ждём - срок не сдвигаем: сколько ни переспрашивай, молчание кончится
     def eyes(self):
         """Что сейчас перед Хозяином - картинкой, сразу вместе с просьбой: как человек, который смотрит на экран, пока его просят."""
         try:

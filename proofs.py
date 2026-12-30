@@ -586,7 +586,10 @@ def life(need):
                 calls.clear(); b.asked_in = last; b.proc = types.SimpleNamespace(kill=lambda: calls.append("kill")); brain.subprocess = types.SimpleNamespace(DEVNULL=0, PIPE=0, SubprocessError=OSError, run=lambda *a, **k: types.SimpleNamespace(stdout='{"loggedIn": %s}' % str(signed).lower()), Popen=lambda a, **k: calls.append(a[-1])); got = b.enter()
                 need(got is want and calls.count("login") == opened and ("kill" in calls) == want, f"страница входа: вошёл {signed}: {got} {calls}")
         finally: brain.subprocess = real
-        b.proc = types.SimpleNamespace(); b.wait = time.monotonic(); b.SLOW = 0.5; b.lock = types.SimpleNamespace(locked=lambda: False); seen = []; b.on_step = seen.append; b.patience(b.proc); need(seen == ["slow"], f"Claude молчит, а человек не знает: {seen}")
+        b.proc = types.SimpleNamespace(kill=lambda: seen.append("kill")); b.wait = time.monotonic(); b.SLOW = 0.5; b.GIVE = 2; b.lock = types.SimpleNamespace(locked=lambda: False); seen = []; b.on_step = seen.append; was = getattr(b, "on_answer", None); b.on_answer = seen.append; b.patience(b.proc); b.on_answer = was
+        need(seen == ["slow", "kill", "Claude не ответил. Повтори просьбу"] and b.proc is None and not b.wait, f"Claude молчит, а человек не знает или ждёт вечно: {seen}")
+        import queue; stuck = threading.Event(); p = types.SimpleNamespace(out=queue.SimpleQueue(), stdin=types.SimpleNamespace(write=lambda x: stuck.wait(5), flush=lambda: None)); threading.Thread(target=b._write, args=(p,), daemon=True).start()
+        t0 = time.monotonic(); b.usage(p); b.usage(p); need(time.monotonic() - t0 < 1, "Claude не читает, и программа застряла вместе с ним"); p.out.put(None); stuck.set(); b.proc = types.SimpleNamespace()
         b.wait = time.monotonic(); b.lock = types.SimpleNamespace(locked=lambda: True); seen.clear(); threading.Timer(1.6, lambda: setattr(b, "wait", 0.0)).start(); b.patience(b.proc); need(not seen, "ждёт не Claude, а рук или ответа, а пожаловался на Claude")
     finally: S.LANGS, S.HOME = keep
 def pages(need):

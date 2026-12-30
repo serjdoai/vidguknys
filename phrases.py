@@ -76,7 +76,7 @@ SPOT, SEND, ENTER = {"action": "point", "x": 300, "y": 700, "what": "поле с
 def put(t, clear=True): return {"action": "type", "text": t, "clear": clear}
 def finish(b):
     """Claude закончил ответ: то самое место, где раньше забывался набранный текст."""
-    p = types.SimpleNamespace(stdout=[json.dumps({"type": "result", "result": "Готово", "num_turns": 1, "usage": {}})], poll=lambda: 0, kill=lambda: None); b.proc = p; b.on_answer = lambda t: None; b.usage = lambda p: None
+    p = types.SimpleNamespace(out=__import__("queue").SimpleQueue(), stdout=[json.dumps({"type": "result", "result": "Готово", "num_turns": 1, "usage": {}})], poll=lambda: 0, kill=lambda: None); b.proc = p; b.on_answer = lambda t: None; b.usage = lambda p: None
     b.stopped = True; b._read(p); b.stopped = False; b.proc = None
 
 SENSE = [("Отправить «Привіт, їжаче»", "", ("Привіт, їжаче",)), ("Отправить «Привіт», Оля", "Поле прочитать не могу: в нём может быть ещё и прежний текст", ("Привіт", "Оля")), ("Отправить «ок», Instagram Оля", "Поле прочитать не могу, сверить не с чем", ("ок", "Instagram Оля")), ("Отправить «він сказав «ні», і все {0}», Оля", "", ("він сказав «ні», і все {0}", "Оля")),
